@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Check Kalshi portfolio with correct field names."""
-import base64, json, time, requests
+import base64, json, os, time, requests
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.kalshi_config import kalshi_credentials
+
 API_BASE = "https://api.elections.kalshi.com/trade-api/v2"
-KEY_ID = "REDACTED_KALSHI_KEY_ID"
-KEY_PATH = "/Users/REDACTED/Documents/Macbook-Documents/poly-bot/Polymarket-Kalshi-Arbitrage-bot/kalshi-key.txt"
+KEY_ID, KEY_PATH = kalshi_credentials()
 
 with open(KEY_PATH, "rb") as f:
     pk = serialization.load_pem_private_key(f.read(), password=None)
@@ -68,7 +73,16 @@ print(f"Total exposure: ${total_exposure:.2f}")
 # Compare with our local restored positions
 print("\n=== COMPARING WITH LOCAL ===")
 import subprocess
-result = subprocess.run(["ssh", "root@REDACTED_VPS_HOST", "cat /root/kalshi-bot/data/positions.json"], capture_output=True, text=True)
+
+vps_ssh = os.environ.get("VPS_SSH_TARGET", "").strip()
+if not vps_ssh:
+    raise SystemExit("Set VPS_SSH_TARGET in .env (e.g. user@your-vps-host)")
+
+result = subprocess.run(
+    ["ssh", vps_ssh, "cat /root/kalshi-bot/data/positions.json"],
+    capture_output=True,
+    text=True,
+)
 local = json.loads(result.stdout)
 local_pos = local.get("positions", {})
 local_open = set(k for k, v in local_pos.items() if v.get("status") == "open")

@@ -12,10 +12,15 @@ import requests
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
-# ── Config ──
+# ── Config (from .env — see .env.example) ──
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kalshi_config import kalshi_credentials
+
 API_BASE = "https://api.elections.kalshi.com/trade-api/v2"
-KEY_ID = "REDACTED_KALSHI_KEY_ID"
-KEY_PATH = "/Users/REDACTED/Documents/Macbook-Documents/poly-bot/Polymarket-Kalshi-Arbitrage-bot/kalshi-key.txt"
+KEY_ID, KEY_PATH = kalshi_credentials()
 
 # ── Exits to place ──
 EXITS = [

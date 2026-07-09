@@ -5,7 +5,9 @@ import subprocess
 import os
 
 PREFIXES = ("KXHIGH", "KXLOWT", "KXSNOW")
-VPS = "root@REDACTED_VPS_HOST"
+VPS = os.environ.get("VPS_SSH_TARGET", "").strip()
+if not VPS:
+    raise SystemExit("Set VPS_SSH_TARGET in .env (e.g. user@your-vps-host)")
 LOCAL_DATA = "data"
 OUTPUT = "data/weather_shadow_all.json"
 
