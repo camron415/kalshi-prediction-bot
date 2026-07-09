@@ -1,0 +1,1771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execution Analysis — Kalshi Bot</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--border:#30363d;--text:#e6edf3;--dim:#8b949e;--green:#3fb950;--red:#f85149;--blue:#58a6ff;--yellow:#d29922;--purple:#bc8cff;--cyan:#39d2c0;--orange:#f0883e}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* Header */
+.header{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.header h1{font-size:16px;font-weight:600}
+.header .back{color:var(--dim);font-size:13px}
+.header .status{font-size:12px;margin-left:auto}
+.header .status.loaded{color:var(--green)}
+.header .status.loading{color:var(--yellow)}
+.header .status.error{color:var(--red)}
+.header .nav-links{display:flex;gap:12px;margin-left:16px}
+
+/* Layout */
+.container{display:grid;grid-template-columns:280px 1fr;gap:0;min-height:calc(100vh - 43px)}
+.sidebar{background:var(--card);border-right:1px solid var(--border);overflow-y:auto;padding:16px;max-height:calc(100vh - 43px);position:sticky;top:43px}
+.main{padding:20px;overflow-y:auto}
+
+/* Sidebar */
+.filter-group{margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:12px}
+.filter-group:last-child{border-bottom:none}
+.filter-group h3{font-size:12px;text-transform:uppercase;color:var(--dim);margin-bottom:8px;letter-spacing:0.5px}
+.time-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.time-chip{padding:3px 8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:10px;cursor:pointer;color:var(--dim);transition:.15s;white-space:nowrap}
+.time-chip:hover,.time-chip.active{border-color:var(--blue);color:var(--blue);background:rgba(88,166,255,.1)}
+.time-chip.active{font-weight:600}
+.filter-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.filter-row label{flex:1;font-size:12px;color:var(--dim)}
+.filter-row select{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:4px 8px;border-radius:4px;font-size:12px;flex:2}
+.filter-row input[type="checkbox"]{accent-color:var(--blue)}
+.cat-grid{display:flex;flex-wrap:wrap;gap:4px 10px}
+.cat-toggle{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--dim);cursor:pointer}
+.cat-toggle input:checked ~ span{color:var(--text);font-weight:500}
+.date-input{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:4px 6px;border-radius:4px;font-size:11px;font-family:monospace;width:100%}
+.date-input:focus{border-color:var(--blue);outline:none}
+.time-range-info{font-size:10px;color:var(--dim);margin-top:4px;padding:4px 6px;background:rgba(255,255,255,.02);border-radius:4px}
+.btn{padding:6px 14px;background:var(--blue);color:#000;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600}
+.btn:hover{opacity:0.9}
+.btn.secondary{background:var(--border);color:var(--text)}
+
+/* Stat cards */
+.results-grid{display:grid;grid-template-columns:repeat(auto-fit, minmax(155px, 1fr));gap:10px;margin-bottom:20px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 16px}
+.stat-card .label{font-size:11px;color:var(--dim);text-transform:uppercase}
+.stat-card .value{font-size:22px;font-weight:700;margin-top:2px;font-family:'SF Mono',SFMono-Regular,Consolas,monospace}
+.stat-card .sub{font-size:11px;color:var(--dim);margin-top:2px}
+.stat-card .value.green{color:var(--green)}
+.stat-card .value.red{color:var(--red)}
+.stat-card .value.blue{color:var(--blue)}
+.stat-card .value.yellow{color:var(--yellow)}
+.stat-card .value.purple{color:var(--purple)}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:16px;font-size:12px}
+th{background:rgba(255,255,255,.04);padding:8px 10px;text-align:left;font-weight:600;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:0.3px;white-space:nowrap;cursor:pointer;user-select:none}
+th:hover{color:var(--text)}
+th.sorted-asc::after{content:" ▲";color:var(--blue)}
+th.sorted-desc::after{content:" ▼";color:var(--blue)}
+td{padding:6px 10px;border-top:1px solid var(--border);white-space:nowrap;font-family:'SF Mono',SFMono-Regular,Consolas,monospace;font-size:11px}
+tr:hover{background:rgba(255,255,255,.03)}
+.positive{color:var(--green)}
+.negative{color:var(--red)}
+.muted{color:var(--dim)}
+
+/* Section headers */
+.section{margin-bottom:24px}
+.section-title{font-size:14px;font-weight:600;margin:0 0 12px;padding:8px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.section-title .chevron{font-size:11px;transition:transform .2s}
+.section-title.collapsed .chevron{transform:rotate(-90deg)}
+.section-content{overflow:hidden}
+.section-title.collapsed + .section-content{display:none}
+
+/* Bar charts */
+.bar-chart{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+.bar-row{display:flex;align-items:center;gap:8px;font-size:11px}
+.bar-label{width:100px;text-align:right;color:var(--dim);flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{flex:1;height:18px;background:var(--bg);border-radius:3px;overflow:hidden;position:relative}
+.bar-fill{height:100%;border-radius:3px;transition:width .3s;min-width:1px}
+.bar-fill.green{background:var(--green)}
+.bar-fill.red{background:var(--red)}
+.bar-fill.blue{background:var(--blue)}
+.bar-fill.yellow{background:var(--yellow)}
+.bar-fill.purple{background:var(--purple)}
+.bar-fill.cyan{background:var(--cyan)}
+.bar-value{width:70px;font-family:monospace;font-size:11px;flex-shrink:0}
+
+/* Histogram */
+.histogram{display:flex;align-items:flex-end;gap:1px;height:120px;margin:8px 0;padding:0 4px}
+.histogram-bar{flex:1;background:var(--blue);border-radius:2px 2px 0 0;min-width:3px;position:relative;cursor:pointer;transition:opacity .15s}
+.histogram-bar:hover{opacity:0.8}
+.histogram-bar .tip{display:none;position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--border);padding:4px 8px;border-radius:4px;font-size:10px;white-space:nowrap;z-index:10;pointer-events:none}
+.histogram-bar:hover .tip{display:block}
+.histogram-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);padding:2px 4px}
+
+/* Scatter-like grid for MAE/MFE */
+.scatter-grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(6px, 1fr));gap:1px;margin:8px 0}
+.scatter-dot{width:6px;height:6px;border-radius:50%;cursor:pointer}
+
+/* Regime timeline */
+.regime-chart{position:relative;height:60px;margin:8px 0;background:var(--bg);border-radius:4px;overflow:hidden}
+
+/* Two-col layout for sections */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1200px){.two-col{grid-template-columns:1fr}}
+
+/* Responsive */
+@media(max-width:900px){
+  .container{grid-template-columns:1fr}
+  .sidebar{max-height:none;position:relative;top:0}
+}
+
+/* Tooltip */
+.tooltip{position:absolute;background:var(--card);border:1px solid var(--border);padding:8px 12px;border-radius:6px;font-size:11px;z-index:200;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+
+/* Tab nav */
+.tab-bar{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:16px}
+.tab{padding:8px 16px;font-size:12px;font-weight:600;color:var(--dim);cursor:pointer;border-bottom:2px solid transparent;transition:.15s}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* Attribution breakdown */
+.attr-bar{display:flex;height:24px;border-radius:4px;overflow:hidden;margin:4px 0}
+.attr-segment{display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#000;min-width:20px;transition:width .3s}
+
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <a class="back" href="/">← Dashboard</a>
+  <h1>Execution Analysis</h1>
+  <div class="nav-links">
+    <a href="/analysis">Strategy Analysis</a>
+  </div>
+  <span class="status loading" id="loadStatus">Loading data...</span>
+</div>
+
+<div class="container">
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SIDEBAR — Filters -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="sidebar">
+
+  <div class="filter-group">
+    <h3>Time Window</h3>
+    <div class="time-chips" id="timeChips">
+      <div class="time-chip active" data-window="all">All Time</div>
+      <div class="time-chip" data-window="24h">24h</div>
+      <div class="time-chip" data-window="48h">48h</div>
+      <div class="time-chip" data-window="7d">7d</div>
+      <div class="time-chip" data-window="30d">30d</div>
+      <div class="time-chip" data-window="custom">Custom</div>
+    </div>
+    <div id="customDateRange" style="display:none">
+      <div class="filter-row" style="margin-bottom:4px">
+        <label style="width:36px">From</label>
+        <input type="datetime-local" class="date-input" id="timeFrom">
+      </div>
+      <div class="filter-row">
+        <label style="width:36px">To</label>
+        <input type="datetime-local" class="date-input" id="timeTo">
+      </div>
+    </div>
+    <div class="time-range-info" id="timeInfo">Loading...</div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Trade Outcome</h3>
+    <div class="filter-row">
+      <label>Show</label>
+      <select id="outcomeFilter">
+        <option value="closed">Closed Only</option>
+        <option value="all">All (incl. open)</option>
+        <option value="wins">Wins Only</option>
+        <option value="losses">Losses Only</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Side</h3>
+    <div class="filter-row">
+      <select id="sideFilter">
+        <option value="all">Both</option>
+        <option value="yes">YES Only</option>
+        <option value="no">NO Only</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Fill Route</h3>
+    <div class="filter-row">
+      <select id="routeFilter">
+        <option value="all">All Routes</option>
+        <option value="ioc">IOC (Taker)</option>
+        <option value="maker">Maker</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Market Type</h3>
+    <div class="cat-grid" id="marketTypeFilters"></div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Category</h3>
+    <div class="cat-grid" id="categoryFilters"></div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Exit Reason</h3>
+    <div class="cat-grid" id="exitReasonFilters"></div>
+  </div>
+
+  <div style="margin-top:12px">
+    <button class="btn" onclick="recalc()">Apply Filters</button>
+    <button class="btn secondary" style="margin-left:6px" onclick="resetFilters()">Reset</button>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- MAIN — Analysis Panels -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="main">
+
+<!-- Tab Navigation -->
+<div class="tab-bar" id="tabBar">
+  <div class="tab active" data-tab="overview">Overview</div>
+  <div class="tab" data-tab="tca">TCA</div>
+  <div class="tab" data-tab="mae-mfe">MAE / MFE</div>
+  <div class="tab" data-tab="attribution">Attribution</div>
+  <div class="tab" data-tab="spread">Spread & Fill</div>
+  <div class="tab" data-tab="regime">Regime</div>
+  <div class="tab" data-tab="fees">Fees</div>
+  <div class="tab" data-tab="trades">All Trades</div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: Overview -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel active" id="tab-overview">
+  <div class="results-grid" id="overviewCards"></div>
+
+  <div class="two-col">
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> P&L by Category</div>
+      <div class="section-content" id="pnlByCat"></div>
+    </div>
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> P&L by Exit Reason</div>
+      <div class="section-content" id="pnlByExit"></div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> P&L by Side</div>
+      <div class="section-content" id="pnlBySide"></div>
+    </div>
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> P&L by Market Type</div>
+      <div class="section-content" id="pnlByMarket"></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Daily P&L</div>
+    <div class="section-content" id="dailyPnl"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> P&L by Fill Route</div>
+    <div class="section-content" id="pnlByRoute"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: TCA (Transaction Cost Analysis) -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-tca">
+  <div class="results-grid" id="tcaCards"></div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Cost Decomposition</div>
+    <div class="section-content" id="costDecomp"></div>
+  </div>
+
+  <div class="two-col">
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Implementation Shortfall Distribution</div>
+      <div class="section-content" id="shortfallHist"></div>
+    </div>
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Fill Latency Distribution</div>
+      <div class="section-content" id="latencyHist"></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> TCA by Fill Route</div>
+    <div class="section-content" id="tcaByRoute"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> TCA by Category</div>
+    <div class="section-content" id="tcaByCat"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: MAE / MFE -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-mae-mfe">
+  <div class="results-grid" id="maeCards"></div>
+
+  <div class="two-col">
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> MAE Distribution (Max Drawdown)</div>
+      <div class="section-content" id="maeHist"></div>
+    </div>
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> MFE Distribution (Max Unrealized Profit)</div>
+      <div class="section-content" id="mfeHist"></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> MAE vs Final P&L (Stop Loss Calibration)</div>
+    <div class="section-content" id="maePnlTable"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> MFE vs Final P&L (Take Profit Calibration)</div>
+    <div class="section-content" id="mfePnlTable"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Time to MAE / MFE</div>
+    <div class="section-content" id="timeToExtreme"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: Attribution -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-attribution">
+  <div class="results-grid" id="attrCards"></div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> P&L Attribution Breakdown</div>
+    <div class="section-content" id="attrBreakdown"></div>
+  </div>
+
+  <div class="two-col">
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Signal Quality Analysis</div>
+      <div class="section-content" id="signalQuality"></div>
+    </div>
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Execution Drag Analysis</div>
+      <div class="section-content" id="execDrag"></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Attribution by Category</div>
+    <div class="section-content" id="attrByCat"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: Spread & Fill -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-spread">
+  <div class="results-grid" id="spreadCards"></div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Entry Spread Distribution</div>
+    <div class="section-content" id="spreadHist"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Win Rate by Entry Spread</div>
+    <div class="section-content" id="wrBySpread"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Fill Route Comparison</div>
+    <div class="section-content" id="routeCompare"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Spread by Category</div>
+    <div class="section-content" id="spreadByCat"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: Regime Detection -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-regime">
+  <div class="results-grid" id="regimeCards"></div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Rolling Win Rate (20-trade window)</div>
+    <div class="section-content" id="rollingWR"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Rolling Average P&L per Trade</div>
+    <div class="section-content" id="rollingPnl"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Category Performance Over Time</div>
+    <div class="section-content" id="catOverTime"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Regime Shifts Detected</div>
+    <div class="section-content" id="regimeShifts"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: Fees -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-fees">
+  <div class="results-grid" id="feeCards"></div>
+
+  <div class="two-col">
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Fees by Fill Route</div>
+      <div class="section-content" id="feesByRoute"></div>
+    </div>
+    <div class="section">
+      <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Fees by Category</div>
+      <div class="section-content" id="feesByCat"></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Fee Impact on P&L</div>
+    <div class="section-content" id="feeImpact"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Daily Fee Totals</div>
+    <div class="section-content" id="dailyFees"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<!-- TAB: All Trades -->
+<!-- ════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-trades">
+  <div class="section">
+    <div class="section-title">All Trades (filtered)</div>
+    <div class="section-content" id="allTradesTable"></div>
+  </div>
+</div>
+
+</div><!-- /.main -->
+</div><!-- /.container -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════
+let allTrades = [];
+let filtered = [];
+let activeTimeWindow = 'all';
+
+// ═══════════════════════════════════════════════════════════════════
+// DATA LOADING
+// ═══════════════════════════════════════════════════════════════════
+async function loadData() {
+  const st = document.getElementById('loadStatus');
+  st.textContent = 'Loading trade ledger...';
+  st.className = 'status loading';
+  try {
+    const resp = await fetch('/api/trade_ledger');
+    if (!resp.ok) throw new Error('API returned ' + resp.status);
+    allTrades = await resp.json();
+
+    // Normalize dates and compute derived fields
+    for (const t of allTrades) {
+      t._opened = parseDate(t.opened_at);
+      t._closed = t.closed_at ? parseDate(t.closed_at) : null;
+      t._totalFees = (t.entry_fees || 0) + (t.exit_fees || 0);
+      t._netPnl = (t.realized_pnl || 0);
+      t._grossPnl = t._netPnl + t._totalFees;
+      // Classify market type from ticker if not set
+      if (!t.market_type) t.market_type = classifyMarketType(t.ticker);
+      // Normalize fill route
+      if (!t.fill_route) t.fill_route = 'unknown';
+      // Normalize category
+      if (!t.category) t.category = 'unknown';
+    }
+
+    // Sort by open time
+    allTrades.sort((a, b) => (a._opened || 0) - (b._opened || 0));
+
+    st.textContent = `${allTrades.length} trades loaded`;
+    st.className = 'status loaded';
+
+    buildFilterOptions();
+    recalc();
+  } catch(e) {
+    st.textContent = 'Error: ' + e.message;
+    st.className = 'status error';
+    console.error(e);
+  }
+}
+
+function parseDate(s) {
+  if (!s) return null;
+  try { return new Date(s.replace(/(\.\d{6})\d*/, '$1')).getTime(); }
+  catch { return null; }
+}
+
+function classifyMarketType(ticker) {
+  if (!ticker) return 'unknown';
+  const t = ticker.toUpperCase();
+  if (t.includes('-15M-') || t.includes('15MIN')) return '15min';
+  if (t.includes('-60M-') || t.includes('-1H-') || /T\d{2}$/.test(t)) return 'hourly';
+  if (t.includes('-W-') || t.includes('WEEKLY')) return 'weekly';
+  return 'daily';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// FILTER OPTIONS (build sidebar checkboxes from data)
+// ═══════════════════════════════════════════════════════════════════
+function buildFilterOptions() {
+  const categories = [...new Set(allTrades.map(t => t.category))].sort();
+  const marketTypes = [...new Set(allTrades.map(t => t.market_type))].sort();
+  const exitReasons = [...new Set(allTrades.filter(t => t.exit_reason).map(t => t.exit_reason))].sort();
+
+  renderCheckboxGroup('categoryFilters', categories);
+  renderCheckboxGroup('marketTypeFilters', marketTypes);
+  renderCheckboxGroup('exitReasonFilters', exitReasons);
+
+  // Time range info
+  if (allTrades.length > 0) {
+    const first = allTrades[0]._opened;
+    const last = allTrades[allTrades.length - 1]._opened;
+    if (first && last) {
+      const days = ((last - first) / 86400000).toFixed(1);
+      document.getElementById('timeInfo').textContent = `${allTrades.length} trades over ${days} days`;
+    }
+  }
+}
+
+function renderCheckboxGroup(containerId, items) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = items.map(item =>
+    `<label class="cat-toggle"><input type="checkbox" checked data-val="${esc(item)}"><span>${esc(item)}</span></label>`
+  ).join('');
+}
+
+function getCheckedValues(containerId) {
+  const el = document.getElementById(containerId);
+  return [...el.querySelectorAll('input:checked')].map(cb => cb.dataset.val);
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// FILTERING
+// ═══════════════════════════════════════════════════════════════════
+function applyFilters() {
+  const outcome = document.getElementById('outcomeFilter').value;
+  const side = document.getElementById('sideFilter').value;
+  const route = document.getElementById('routeFilter').value;
+  const cats = getCheckedValues('categoryFilters');
+  const types = getCheckedValues('marketTypeFilters');
+  const exits = getCheckedValues('exitReasonFilters');
+
+  const now = Date.now();
+  let timeStart = 0;
+  let timeEnd = Infinity;
+
+  if (activeTimeWindow === '24h') timeStart = now - 86400000;
+  else if (activeTimeWindow === '48h') timeStart = now - 172800000;
+  else if (activeTimeWindow === '7d') timeStart = now - 604800000;
+  else if (activeTimeWindow === '30d') timeStart = now - 2592000000;
+  else if (activeTimeWindow === 'custom') {
+    const fromEl = document.getElementById('timeFrom');
+    const toEl = document.getElementById('timeTo');
+    if (fromEl.value) timeStart = new Date(fromEl.value).getTime();
+    if (toEl.value) timeEnd = new Date(toEl.value).getTime();
+  }
+
+  filtered = allTrades.filter(t => {
+    // Time filter
+    if (t._opened && (t._opened < timeStart || t._opened > timeEnd)) return false;
+    // Outcome filter
+    if (outcome === 'closed' && t.is_open) return false;
+    if (outcome === 'wins' && !t.is_win) return false;
+    if (outcome === 'losses' && (t.is_win || t.is_open)) return false;
+    // Side filter
+    if (side !== 'all' && t.side !== side) return false;
+    // Route filter
+    if (route === 'ioc' && !t.fill_route.toLowerCase().includes('ioc')) return false;
+    if (route === 'maker' && !t.fill_route.toLowerCase().includes('maker')) return false;
+    // Category filter
+    if (!cats.includes(t.category)) return false;
+    // Market type filter
+    if (!types.includes(t.market_type)) return false;
+    // Exit reason filter (open trades have no exit reason, include them)
+    if (t.exit_reason && exits.length > 0 && !exits.includes(t.exit_reason)) return false;
+
+    return true;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// RECALC — main calculation pipeline
+// ═══════════════════════════════════════════════════════════════════
+function recalc() {
+  applyFilters();
+  renderOverview();
+  renderTCA();
+  renderMAEMFE();
+  renderAttribution();
+  renderSpread();
+  renderRegime();
+  renderFees();
+  renderAllTrades();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════
+function $(id) { return document.getElementById(id); }
+function pnlClass(v) { return v > 0 ? 'positive' : v < 0 ? 'negative' : ''; }
+function fmtCents(c) { return (c / 100).toFixed(2); }
+function fmtDollars(d) { return '$' + d.toFixed(2); }
+function fmtPct(p) { return (p * 100).toFixed(1) + '%'; }
+function median(arr) {
+  if (arr.length === 0) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+function mean(arr) { return arr.length === 0 ? 0 : arr.reduce((a, b) => a + b, 0) / arr.length; }
+function sum(arr) { return arr.reduce((a, b) => a + b, 0); }
+function pctile(arr, p) {
+  if (arr.length === 0) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  const i = Math.floor(s.length * p);
+  return s[Math.min(i, s.length - 1)];
+}
+
+function groupBy(arr, keyFn) {
+  const map = {};
+  for (const item of arr) {
+    const key = keyFn(item);
+    if (!map[key]) map[key] = [];
+    map[key].push(item);
+  }
+  return map;
+}
+
+function buildBarChart(data, maxVal) {
+  // data: [{label, value, color, displayValue}]
+  if (!maxVal) maxVal = Math.max(...data.map(d => Math.abs(d.value)), 1);
+  return '<div class="bar-chart">' + data.map(d => {
+    const pct = Math.min(Math.abs(d.value) / maxVal * 100, 100);
+    return `<div class="bar-row">
+      <span class="bar-label" title="${esc(d.label)}">${esc(d.label)}</span>
+      <div class="bar-track"><div class="bar-fill ${d.color || 'blue'}" style="width:${pct}%"></div></div>
+      <span class="bar-value ${d.valueClass || ''}">${d.displayValue}</span>
+    </div>`;
+  }).join('') + '</div>';
+}
+
+function buildHistogram(values, bins, opts = {}) {
+  if (values.length === 0) return '<div class="muted">No data</div>';
+  const min = opts.min !== undefined ? opts.min : Math.min(...values);
+  const max = opts.max !== undefined ? opts.max : Math.max(...values);
+  const range = max - min || 1;
+  const binWidth = range / bins;
+  const counts = new Array(bins).fill(0);
+  for (const v of values) {
+    let idx = Math.floor((v - min) / binWidth);
+    if (idx >= bins) idx = bins - 1;
+    if (idx < 0) idx = 0;
+    counts[idx]++;
+  }
+  const maxCount = Math.max(...counts, 1);
+  const color = opts.color || 'blue';
+
+  let html = '<div class="histogram">';
+  for (let i = 0; i < bins; i++) {
+    const h = (counts[i] / maxCount * 100);
+    const lo = (min + i * binWidth).toFixed(1);
+    const hi = (min + (i+1) * binWidth).toFixed(1);
+    html += `<div class="histogram-bar" style="height:${Math.max(h, 1)}%;background:var(--${color})">
+      <div class="tip">${lo}–${hi}: ${counts[i]} trades</div>
+    </div>`;
+  }
+  html += '</div>';
+  html += `<div class="histogram-labels"><span>${opts.unit ? min.toFixed(1) + opts.unit : min.toFixed(1)}</span><span>${opts.unit ? max.toFixed(1) + opts.unit : max.toFixed(1)}</span></div>`;
+  return html;
+}
+
+function buildTable(headers, rows, opts = {}) {
+  let html = '<table><thead><tr>';
+  headers.forEach((h, i) => {
+    html += `<th data-col="${i}">${h}</th>`;
+  });
+  html += '</tr></thead><tbody>';
+  for (const row of rows) {
+    html += '<tr>';
+    for (const cell of row) {
+      if (typeof cell === 'object' && cell !== null) {
+        html += `<td class="${cell.cls || ''}">${cell.v}</td>`;
+      } else {
+        html += `<td>${cell}</td>`;
+      }
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  return html;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: Overview
+// ═══════════════════════════════════════════════════════════════════
+function renderOverview() {
+  const closed = filtered.filter(t => !t.is_open);
+  const wins = closed.filter(t => t.is_win);
+  const totalPnl = sum(closed.map(t => t._netPnl));
+  const totalFees = sum(closed.map(t => t._totalFees));
+  const totalGross = sum(closed.map(t => t._grossPnl));
+  const avgPnl = closed.length > 0 ? totalPnl / closed.length : 0;
+  const winRate = closed.length > 0 ? wins.length / closed.length : 0;
+  const avgWin = wins.length > 0 ? mean(wins.map(t => t._netPnl)) : 0;
+  const losses = closed.filter(t => !t.is_win);
+  const avgLoss = losses.length > 0 ? mean(losses.map(t => t._netPnl)) : 0;
+  const profitFactor = Math.abs(sum(losses.map(t => t._netPnl))) > 0
+    ? sum(wins.map(t => t._netPnl)) / Math.abs(sum(losses.map(t => t._netPnl))) : Infinity;
+  const avgHold = closed.length > 0 ? mean(closed.map(t => t.hold_duration_secs || 0)) : 0;
+
+  $('overviewCards').innerHTML = [
+    card('Total Trades', closed.length, '', `${filtered.filter(t=>t.is_open).length} open`),
+    card('Net P&L', fmtDollars(totalPnl), totalPnl >= 0 ? 'green' : 'red', `Gross: ${fmtDollars(totalGross)}`),
+    card('Win Rate', fmtPct(winRate), winRate >= 0.5 ? 'green' : 'red', `${wins.length}W / ${losses.length}L`),
+    card('Avg P&L/Trade', fmtDollars(avgPnl), avgPnl >= 0 ? 'green' : 'red'),
+    card('Avg Win', fmtDollars(avgWin), 'green'),
+    card('Avg Loss', fmtDollars(avgLoss), 'red'),
+    card('Profit Factor', profitFactor === Infinity ? '∞' : profitFactor.toFixed(2), profitFactor >= 1 ? 'green' : 'red'),
+    card('Total Fees', fmtDollars(totalFees), 'yellow', `${(totalFees / Math.max(Math.abs(totalGross), 0.01) * 100).toFixed(1)}% of gross`),
+    card('Avg Hold', formatDuration(avgHold)),
+  ].join('');
+
+  // P&L by category
+  renderGroupedPnl('pnlByCat', closed, t => t.category);
+  // P&L by exit reason
+  renderGroupedPnl('pnlByExit', closed, t => t.exit_reason || 'unknown');
+  // P&L by side
+  renderGroupedPnl('pnlBySide', closed, t => t.side);
+  // P&L by market type
+  renderGroupedPnl('pnlByMarket', closed, t => t.market_type);
+  // Daily P&L
+  renderDailyPnl(closed);
+  // P&L by route
+  renderGroupedPnl('pnlByRoute', closed, t => t.fill_route);
+}
+
+function card(label, value, cls, sub) {
+  return `<div class="stat-card"><div class="label">${label}</div><div class="value ${cls || ''}">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+}
+
+function formatDuration(secs) {
+  if (secs < 60) return secs.toFixed(0) + 's';
+  if (secs < 3600) return (secs / 60).toFixed(1) + 'm';
+  return (secs / 3600).toFixed(1) + 'h';
+}
+
+function renderGroupedPnl(containerId, trades, keyFn) {
+  const groups = groupBy(trades, keyFn);
+  const rows = Object.entries(groups).map(([key, trades]) => {
+    const pnl = sum(trades.map(t => t._netPnl));
+    const wr = trades.filter(t => t.is_win).length / Math.max(trades.length, 1);
+    const fees = sum(trades.map(t => t._totalFees));
+    return { label: key, pnl, wr, count: trades.length, fees };
+  }).sort((a, b) => b.pnl - a.pnl);
+
+  const headers = ['Group', 'Trades', 'Net P&L', 'Gross P&L', 'Win Rate', 'Fees', 'Avg P&L'];
+  const tableRows = rows.map(r => [
+    r.label,
+    r.count,
+    { v: fmtDollars(r.pnl), cls: pnlClass(r.pnl) },
+    { v: fmtDollars(r.pnl + r.fees), cls: pnlClass(r.pnl + r.fees) },
+    fmtPct(r.wr),
+    { v: fmtDollars(r.fees), cls: 'yellow' },
+    { v: fmtDollars(r.pnl / Math.max(r.count, 1)), cls: pnlClass(r.pnl) },
+  ]);
+
+  $(containerId).innerHTML = buildTable(headers, tableRows);
+}
+
+function renderDailyPnl(closed) {
+  const byDay = groupBy(closed, t => {
+    if (!t._closed) return 'unknown';
+    return new Date(t._closed).toISOString().split('T')[0];
+  });
+
+  const days = Object.keys(byDay).sort();
+  const data = days.map(day => {
+    const trades = byDay[day];
+    const pnl = sum(trades.map(t => t._netPnl));
+    return { label: day, value: pnl, color: pnl >= 0 ? 'green' : 'red', displayValue: fmtDollars(pnl), valueClass: pnlClass(pnl) };
+  });
+
+  const maxVal = Math.max(...data.map(d => Math.abs(d.value)), 0.01);
+  $('dailyPnl').innerHTML = buildBarChart(data, maxVal);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: TCA (Transaction Cost Analysis)
+// ═══════════════════════════════════════════════════════════════════
+function renderTCA() {
+  const closed = filtered.filter(t => !t.is_open);
+
+  // Implementation shortfall
+  const shortfalls = closed.map(t => t.implementation_shortfall_cents || 0);
+  const avgShortfall = mean(shortfalls);
+  const medShortfall = median(shortfalls);
+
+  // Entry fees
+  const entryFees = closed.map(t => t.entry_fees || 0);
+  const avgEntryFee = mean(entryFees);
+  const totalEntryFees = sum(entryFees);
+
+  // Exit fees
+  const exitFees = closed.map(t => t.exit_fees || 0);
+  const avgExitFee = mean(exitFees);
+  const totalExitFees = sum(exitFees);
+
+  // Fill latency
+  const latencies = closed.filter(t => t.fill_latency_ms > 0).map(t => t.fill_latency_ms);
+  const avgLatency = mean(latencies);
+  const medLatency = median(latencies);
+
+  // Exit slippage
+  const slippages = closed.filter(t => t.exit_slippage_cents !== 0).map(t => t.exit_slippage_cents);
+  const avgSlippage = mean(slippages);
+
+  // Total execution cost
+  const totalFees = totalEntryFees + totalExitFees;
+  const totalShortfallDollars = sum(shortfalls.map(c => c / 100));
+  const totalSlippageDollars = sum(slippages.map(c => c / 100));
+
+  $('tcaCards').innerHTML = [
+    card('Avg Impl Shortfall', avgShortfall.toFixed(1) + '¢', Math.abs(avgShortfall) > 2 ? 'red' : 'green', `Median: ${medShortfall.toFixed(1)}¢`),
+    card('Entry Fees', fmtDollars(totalEntryFees), 'yellow', `Avg: ${fmtDollars(avgEntryFee)}/trade`),
+    card('Exit Fees', fmtDollars(totalExitFees), 'yellow', `Avg: ${fmtDollars(avgExitFee)}/trade`),
+    card('Total Fees', fmtDollars(totalFees), 'yellow', `${(totalFees / Math.max(Math.abs(sum(closed.map(t=>t._grossPnl))), 0.01) * 100).toFixed(1)}% of gross`),
+    card('Avg Fill Latency', avgLatency.toFixed(0) + 'ms', '', `Median: ${medLatency.toFixed(0)}ms (n=${latencies.length})`),
+    card('Avg Exit Slippage', avgSlippage.toFixed(1) + '¢', Math.abs(avgSlippage) > 1 ? 'red' : 'green', `n=${slippages.length}`),
+  ].join('');
+
+  // Cost decomposition bar
+  const costComponents = [
+    { label: 'Entry Fees', value: totalEntryFees, color: 'yellow', displayValue: fmtDollars(totalEntryFees) },
+    { label: 'Exit Fees', value: totalExitFees, color: 'orange', displayValue: fmtDollars(totalExitFees) },
+    { label: 'Impl Shortfall', value: Math.abs(totalShortfallDollars), color: 'red', displayValue: fmtDollars(totalShortfallDollars) },
+    { label: 'Exit Slippage', value: Math.abs(totalSlippageDollars), color: 'purple', displayValue: fmtDollars(totalSlippageDollars) },
+  ].sort((a, b) => b.value - a.value);
+
+  $('costDecomp').innerHTML = buildBarChart(costComponents);
+
+  // Shortfall histogram
+  const sfVals = shortfalls.filter(s => s !== 0);
+  $('shortfallHist').innerHTML = sfVals.length > 0
+    ? buildHistogram(sfVals, 20, { color: 'red', unit: '¢' })
+    : '<div class="muted">No implementation shortfall data yet (new field — collecting after deploy)</div>';
+
+  // Latency histogram
+  $('latencyHist').innerHTML = latencies.length > 0
+    ? buildHistogram(latencies, 20, { color: 'blue', unit: 'ms' })
+    : '<div class="muted">No fill latency data</div>';
+
+  // TCA by route
+  renderTCAGrouped('tcaByRoute', closed, t => t.fill_route);
+  // TCA by category
+  renderTCAGrouped('tcaByCat', closed, t => t.category);
+}
+
+function renderTCAGrouped(containerId, trades, keyFn) {
+  const groups = groupBy(trades, keyFn);
+  const headers = ['Group', 'Trades', 'Avg Entry Fee', 'Avg Exit Fee', 'Avg Shortfall', 'Avg Latency', 'Total Fees'];
+  const rows = Object.entries(groups).map(([key, trades]) => [
+    key,
+    trades.length,
+    fmtDollars(mean(trades.map(t => t.entry_fees || 0))),
+    fmtDollars(mean(trades.map(t => t.exit_fees || 0))),
+    mean(trades.map(t => t.implementation_shortfall_cents || 0)).toFixed(1) + '¢',
+    mean(trades.filter(t => t.fill_latency_ms > 0).map(t => t.fill_latency_ms)).toFixed(0) + 'ms',
+    { v: fmtDollars(sum(trades.map(t => t._totalFees))), cls: 'yellow' },
+  ]).sort((a, b) => b[1] - a[1]);
+
+  $(containerId).innerHTML = buildTable(headers, rows);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: MAE / MFE Analysis
+// ═══════════════════════════════════════════════════════════════════
+function renderMAEMFE() {
+  const closed = filtered.filter(t => !t.is_open);
+
+  // Use mae_cents/mfe_cents if available, else fallback to min/max_unrealized_pnl_cents
+  const withMAE = closed.map(t => {
+    let mae = t.mae_cents || 0;
+    let mfe = t.mfe_cents || 0;
+    // Fallback: use min_unrealized for MAE, max_unrealized for MFE
+    if (mae === 0 && t.min_unrealized_pnl_cents < 0) mae = Math.abs(t.min_unrealized_pnl_cents);
+    if (mfe === 0 && t.max_unrealized_pnl_cents > 0) mfe = t.max_unrealized_pnl_cents;
+    return { ...t, _mae: mae, _mfe: mfe };
+  });
+
+  const maes = withMAE.map(t => t._mae);
+  const mfes = withMAE.map(t => t._mfe);
+
+  const avgMAE = mean(maes);
+  const avgMFE = mean(mfes);
+  const medMAE = median(maes);
+  const medMFE = median(mfes);
+
+  // Efficiency: how much of MFE was captured
+  const efficiencies = withMAE.filter(t => t._mfe > 0).map(t => {
+    const captured = t._netPnl * 100; // convert dollars to cents
+    return captured / t._mfe;
+  });
+  const avgEfficiency = mean(efficiencies);
+
+  // Edge ratio (MFE/MAE)
+  const edgeRatios = withMAE.filter(t => t._mae > 0).map(t => t._mfe / t._mae);
+  const avgEdgeRatio = mean(edgeRatios);
+
+  $('maeCards').innerHTML = [
+    card('Avg MAE', avgMAE.toFixed(1) + '¢', 'red', `Median: ${medMAE.toFixed(1)}¢`),
+    card('Avg MFE', avgMFE.toFixed(1) + '¢', 'green', `Median: ${medMFE.toFixed(1)}¢`),
+    card('Capture Efficiency', fmtPct(avgEfficiency), avgEfficiency > 0.5 ? 'green' : 'yellow', 'MFE realized as P&L'),
+    card('Edge Ratio', avgEdgeRatio.toFixed(2), avgEdgeRatio > 1 ? 'green' : 'red', 'MFE/MAE (>1 = good)'),
+  ].join('');
+
+  // MAE histogram
+  $('maeHist').innerHTML = maes.some(m => m > 0)
+    ? buildHistogram(maes.filter(m => m > 0), 20, { color: 'red', unit: '¢' })
+    : '<div class="muted">No MAE data yet (new field — collecting after deploy)</div>';
+
+  // MFE histogram
+  $('mfeHist').innerHTML = mfes.some(m => m > 0)
+    ? buildHistogram(mfes.filter(m => m > 0), 20, { color: 'green', unit: '¢' })
+    : '<div class="muted">No MFE data yet (new field — collecting after deploy)</div>';
+
+  // MAE vs Outcome — stop loss calibration
+  renderSLCalibration(withMAE);
+  // MFE vs Outcome — take profit calibration
+  renderTPCalibration(withMAE);
+  // Time to extremes
+  renderTimeToExtreme(withMAE);
+}
+
+function renderSLCalibration(trades) {
+  // For each SL threshold (5c, 10c, 15c, 20c, 25c, 30c), what would've happened?
+  const thresholds = [3, 5, 7, 10, 12, 15, 18, 20, 25, 30];
+  const headers = ['SL Threshold', 'Would Stop', 'Would Survive', 'Stopped Winners', 'P&L Saved', 'P&L Lost', 'Net Impact'];
+  const rows = thresholds.map(sl => {
+    const stopped = trades.filter(t => t._mae >= sl);
+    const survived = trades.filter(t => t._mae < sl);
+    const stoppedWinners = stopped.filter(t => t.is_win);
+    // P&L saved = sum of losses for trades that would've been stopped
+    const stoppedLosers = stopped.filter(t => !t.is_win);
+    const pnlSaved = sum(stoppedLosers.map(t => Math.abs(t._netPnl)));
+    const pnlLost = sum(stoppedWinners.map(t => t._netPnl));
+    // If stopped, you'd lose SL amount per contract instead of full loss
+    const netImpact = pnlSaved - pnlLost;
+    return [
+      sl + '¢',
+      stopped.length,
+      survived.length,
+      { v: stoppedWinners.length, cls: stoppedWinners.length > 0 ? 'negative' : '' },
+      { v: fmtDollars(pnlSaved), cls: 'positive' },
+      { v: fmtDollars(pnlLost), cls: 'negative' },
+      { v: fmtDollars(netImpact), cls: pnlClass(netImpact) },
+    ];
+  });
+  $('maePnlTable').innerHTML = buildTable(headers, rows);
+}
+
+function renderTPCalibration(trades) {
+  const thresholds = [3, 5, 7, 10, 15, 20, 25, 30, 40, 50];
+  const headers = ['TP Threshold', 'Would Hit TP', 'Never Hit', 'TP Losers', 'TP P&L', 'Missed P&L', 'Net Impact'];
+  const rows = thresholds.map(tp => {
+    const hitTP = trades.filter(t => t._mfe >= tp);
+    const missTP = trades.filter(t => t._mfe < tp);
+    const tpLosers = hitTP.filter(t => !t.is_win); // hit TP but ended as loser — would've been saved
+    const tpPnl = hitTP.length * (tp / 100); // each TP hit captures tp cents
+    const missedPnl = sum(hitTP.filter(t => t.is_win && t._netPnl > tp / 100).map(t => t._netPnl - tp / 100));
+    const netImpact = sum(tpLosers.map(t => tp / 100 + Math.abs(t._netPnl))) - missedPnl;
+    return [
+      tp + '¢',
+      hitTP.length,
+      missTP.length,
+      { v: tpLosers.length, cls: tpLosers.length > 0 ? 'positive' : '' },
+      { v: fmtDollars(tpPnl), cls: 'positive' },
+      { v: fmtDollars(missedPnl), cls: 'negative' },
+      { v: fmtDollars(netImpact), cls: pnlClass(netImpact) },
+    ];
+  });
+  $('mfePnlTable').innerHTML = buildTable(headers, rows);
+}
+
+function renderTimeToExtreme(trades) {
+  const withTimeMAE = trades.filter(t => t.time_to_mae_secs > 0);
+  const withTimeMFE = trades.filter(t => t.time_to_mfe_secs > 0);
+
+  if (withTimeMAE.length === 0 && withTimeMFE.length === 0) {
+    $('timeToExtreme').innerHTML = '<div class="muted">No timing data yet (new field — collecting after deploy)</div>';
+    return;
+  }
+
+  let html = '<div class="two-col">';
+  if (withTimeMAE.length > 0) {
+    html += '<div>';
+    html += '<h4 style="font-size:12px;color:var(--dim);margin-bottom:6px">Time to MAE</h4>';
+    html += buildHistogram(withTimeMAE.map(t => t.time_to_mae_secs / 60), 15, { color: 'red', unit: 'min' });
+    html += `<div class="muted" style="margin-top:4px">Avg: ${formatDuration(mean(withTimeMAE.map(t => t.time_to_mae_secs)))}, Median: ${formatDuration(median(withTimeMAE.map(t => t.time_to_mae_secs)))}</div>`;
+    html += '</div>';
+  }
+  if (withTimeMFE.length > 0) {
+    html += '<div>';
+    html += '<h4 style="font-size:12px;color:var(--dim);margin-bottom:6px">Time to MFE</h4>';
+    html += buildHistogram(withTimeMFE.map(t => t.time_to_mfe_secs / 60), 15, { color: 'green', unit: 'min' });
+    html += `<div class="muted" style="margin-top:4px">Avg: ${formatDuration(mean(withTimeMFE.map(t => t.time_to_mfe_secs)))}, Median: ${formatDuration(median(withTimeMFE.map(t => t.time_to_mfe_secs)))}</div>`;
+    html += '</div>';
+  }
+  html += '</div>';
+  $('timeToExtreme').innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: Attribution
+// ═══════════════════════════════════════════════════════════════════
+function renderAttribution() {
+  const closed = filtered.filter(t => !t.is_open);
+  if (closed.length === 0) {
+    $('attrCards').innerHTML = card('No Data', '—');
+    return;
+  }
+
+  // Decompose each trade's P&L into components:
+  // 1. Signal P&L: edge * contracts (what model predicted)
+  // 2. Execution cost: fees + slippage + shortfall
+  // 3. Timing: hold_duration impact (early/late exit cost)
+  // 4. Market: residual
+
+  let totalSignalPnl = 0;
+  let totalExecCost = 0;
+  let totalTimingImpact = 0;
+  let totalResidual = 0;
+
+  const annotations = closed.map(t => {
+    const signalPnl = (t.signal_abs_edge || 0) * (t.contracts || 1) * (t.side === 'yes' ? 1 : 1);
+    const execCost = t._totalFees + ((t.implementation_shortfall_cents || 0) + (t.exit_slippage_cents || 0)) / 100;
+    const rawPnl = t._netPnl;
+    const residual = rawPnl - signalPnl + execCost;
+
+    totalSignalPnl += signalPnl;
+    totalExecCost += execCost;
+    totalResidual += residual;
+
+    return { ...t, _signalPnl: signalPnl, _execCost: execCost, _residual: residual };
+  });
+
+  // Direction accuracy
+  const dirCorrect = closed.filter(t => t.direction_correct === true).length;
+  const dirWrong = closed.filter(t => t.direction_correct === false).length;
+  const dirTotal = dirCorrect + dirWrong;
+  const dirRate = dirTotal > 0 ? dirCorrect / dirTotal : 0;
+
+  $('attrCards').innerHTML = [
+    card('Signal P&L', fmtDollars(totalSignalPnl), totalSignalPnl >= 0 ? 'green' : 'red', 'edge × contracts'),
+    card('Execution Cost', fmtDollars(totalExecCost), 'yellow', 'fees + shortfall + slip'),
+    card('Residual', fmtDollars(totalResidual), pnlClass(totalResidual) === 'positive' ? 'green' : 'red', 'market + timing'),
+    card('Direction Accuracy', dirTotal > 0 ? fmtPct(dirRate) : 'N/A', dirRate >= 0.5 ? 'green' : 'red', `${dirCorrect}/${dirTotal}`),
+  ].join('');
+
+  // Attribution breakdown bar
+  const total = Math.abs(totalSignalPnl) + Math.abs(totalExecCost) + Math.abs(totalResidual);
+  const sigPct = total > 0 ? Math.abs(totalSignalPnl) / total * 100 : 33;
+  const exePct = total > 0 ? Math.abs(totalExecCost) / total * 100 : 33;
+  const resPct = total > 0 ? Math.abs(totalResidual) / total * 100 : 34;
+
+  $('attrBreakdown').innerHTML = `
+    <div style="margin-bottom:12px">
+      <div class="attr-bar">
+        <div class="attr-segment" style="width:${sigPct}%;background:var(--blue)" title="Signal: ${fmtDollars(totalSignalPnl)}">Signal</div>
+        <div class="attr-segment" style="width:${exePct}%;background:var(--yellow)" title="Execution: ${fmtDollars(totalExecCost)}">Exec</div>
+        <div class="attr-segment" style="width:${resPct}%;background:var(--purple)" title="Residual: ${fmtDollars(totalResidual)}">Mkt</div>
+      </div>
+      <div style="display:flex;gap:16px;margin-top:6px;font-size:11px">
+        <span style="color:var(--blue)">■ Signal: ${fmtDollars(totalSignalPnl)}</span>
+        <span style="color:var(--yellow)">■ Execution: -${fmtDollars(totalExecCost)}</span>
+        <span style="color:var(--purple)">■ Residual: ${fmtDollars(totalResidual)}</span>
+      </div>
+    </div>
+  `;
+
+  // Signal quality analysis
+  renderSignalQuality(annotations);
+  // Execution drag
+  renderExecDrag(annotations);
+  // Attribution by category
+  renderAttrByCat(annotations);
+}
+
+function renderSignalQuality(trades) {
+  // Group by edge bucket
+  const edgeBuckets = [
+    { label: '0-5%', min: 0, max: 0.05 },
+    { label: '5-10%', min: 0.05, max: 0.10 },
+    { label: '10-15%', min: 0.10, max: 0.15 },
+    { label: '15-20%', min: 0.15, max: 0.20 },
+    { label: '20-30%', min: 0.20, max: 0.30 },
+    { label: '30%+', min: 0.30, max: 1.0 },
+  ];
+
+  const headers = ['Edge Bucket', 'Trades', 'Win Rate', 'Avg P&L', 'Signal P&L', 'Avg Edge'];
+  const rows = edgeBuckets.map(b => {
+    const bucket = trades.filter(t => (t.signal_abs_edge || 0) >= b.min && (t.signal_abs_edge || 0) < b.max);
+    if (bucket.length === 0) return null;
+    const wr = bucket.filter(t => t.is_win).length / bucket.length;
+    const avgPnl = mean(bucket.map(t => t._netPnl));
+    const sigPnl = sum(bucket.map(t => t._signalPnl));
+    const avgEdge = mean(bucket.map(t => t.signal_abs_edge || 0));
+    return [
+      b.label,
+      bucket.length,
+      { v: fmtPct(wr), cls: pnlClass(wr - 0.5) },
+      { v: fmtDollars(avgPnl), cls: pnlClass(avgPnl) },
+      { v: fmtDollars(sigPnl), cls: pnlClass(sigPnl) },
+      fmtPct(avgEdge),
+    ];
+  }).filter(r => r != null);
+
+  $('signalQuality').innerHTML = buildTable(headers, rows);
+}
+
+function renderExecDrag(trades) {
+  // Show execution cost breakdown by route and category
+  const byRoute = groupBy(trades, t => t.fill_route);
+  const data = Object.entries(byRoute).map(([route, trades]) => {
+    const avgFee = mean(trades.map(t => t._totalFees));
+    const avgShortfall = mean(trades.map(t => (t.implementation_shortfall_cents || 0) / 100));
+    const avgSlippage = mean(trades.map(t => (t.exit_slippage_cents || 0) / 100));
+    const totalCost = sum(trades.map(t => t._execCost));
+    return { label: route, value: totalCost, color: 'yellow',
+      displayValue: `${fmtDollars(totalCost)} (fee:${fmtDollars(avgFee)} sf:${fmtDollars(avgShortfall)} slip:${fmtDollars(avgSlippage)})` };
+  }).sort((a, b) => b.value - a.value);
+
+  $('execDrag').innerHTML = buildBarChart(data);
+}
+
+function renderAttrByCat(trades) {
+  const groups = groupBy(trades, t => t.category);
+  const headers = ['Category', 'Trades', 'Net P&L', 'Signal P&L', 'Exec Cost', 'Residual', 'Exec Drag %'];
+  const rows = Object.entries(groups).map(([cat, trades]) => {
+    const netPnl = sum(trades.map(t => t._netPnl));
+    const sigPnl = sum(trades.map(t => t._signalPnl));
+    const execCost = sum(trades.map(t => t._execCost));
+    const residual = sum(trades.map(t => t._residual));
+    const dragPct = Math.abs(sigPnl) > 0 ? execCost / Math.abs(sigPnl) : 0;
+    return [
+      cat,
+      trades.length,
+      { v: fmtDollars(netPnl), cls: pnlClass(netPnl) },
+      { v: fmtDollars(sigPnl), cls: pnlClass(sigPnl) },
+      { v: fmtDollars(execCost), cls: 'yellow' },
+      { v: fmtDollars(residual), cls: pnlClass(residual) },
+      { v: fmtPct(dragPct), cls: dragPct > 0.5 ? 'negative' : '' },
+    ];
+  }).sort((a, b) => {
+    const aPnl = parseFloat(a[2].v.replace('$', ''));
+    const bPnl = parseFloat(b[2].v.replace('$', ''));
+    return bPnl - aPnl;
+  });
+
+  $('attrByCat').innerHTML = buildTable(headers, rows);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: Spread & Fill
+// ═══════════════════════════════════════════════════════════════════
+function renderSpread() {
+  const closed = filtered.filter(t => !t.is_open);
+  const withSpread = closed.filter(t => t.entry_spread_cents > 0);
+
+  const avgSpread = mean(withSpread.map(t => t.entry_spread_cents));
+  const medSpread = median(withSpread.map(t => t.entry_spread_cents));
+  const avgBid = mean(closed.filter(t => t.entry_bid_cents > 0).map(t => t.entry_bid_cents));
+  const avgAsk = mean(closed.filter(t => t.entry_ask_cents > 0).map(t => t.entry_ask_cents));
+
+  // IOC vs maker
+  const ioc = closed.filter(t => t.fill_route.toLowerCase().includes('ioc'));
+  const maker = closed.filter(t => t.fill_route.toLowerCase().includes('maker'));
+
+  $('spreadCards').innerHTML = [
+    card('Avg Entry Spread', avgSpread.toFixed(1) + '¢', '', `Median: ${medSpread.toFixed(1)}¢ (n=${withSpread.length})`),
+    card('Avg Bid', avgBid.toFixed(1) + '¢', '', 'at entry'),
+    card('Avg Ask', avgAsk.toFixed(1) + '¢', '', 'at entry'),
+    card('IOC Trades', ioc.length, 'blue', `WR: ${ioc.length > 0 ? fmtPct(ioc.filter(t=>t.is_win).length/ioc.length) : 'N/A'}`),
+    card('Maker Trades', maker.length, 'purple', `WR: ${maker.length > 0 ? fmtPct(maker.filter(t=>t.is_win).length/maker.length) : 'N/A'}`),
+  ].join('');
+
+  // Spread distribution
+  $('spreadHist').innerHTML = withSpread.length > 0
+    ? buildHistogram(withSpread.map(t => t.entry_spread_cents), 20, { color: 'blue', unit: '¢' })
+    : '<div class="muted">No spread data</div>';
+
+  // Win rate by spread bucket
+  renderWRBySpread(withSpread);
+
+  // Route comparison table
+  renderRouteCompare(closed);
+
+  // Spread by category
+  renderSpreadByCat(closed);
+}
+
+function renderWRBySpread(trades) {
+  if (trades.length === 0) {
+    $('wrBySpread').innerHTML = '<div class="muted">No spread data</div>';
+    return;
+  }
+
+  const buckets = [
+    { label: '1-2¢', min: 1, max: 3 },
+    { label: '3-4¢', min: 3, max: 5 },
+    { label: '5-6¢', min: 5, max: 7 },
+    { label: '7-10¢', min: 7, max: 11 },
+    { label: '11-15¢', min: 11, max: 16 },
+    { label: '16-20¢', min: 16, max: 21 },
+    { label: '21+¢', min: 21, max: 999 },
+  ];
+
+  const headers = ['Spread', 'Trades', 'Win Rate', 'Avg P&L', 'Total P&L'];
+  const rows = buckets.map(b => {
+    const bucket = trades.filter(t => t.entry_spread_cents >= b.min && t.entry_spread_cents < b.max);
+    if (bucket.length === 0) return null;
+    const wr = bucket.filter(t => t.is_win).length / bucket.length;
+    const avgPnl = mean(bucket.map(t => t._netPnl));
+    const totalPnl = sum(bucket.map(t => t._netPnl));
+    return [
+      b.label,
+      bucket.length,
+      { v: fmtPct(wr), cls: pnlClass(wr - 0.5) },
+      { v: fmtDollars(avgPnl), cls: pnlClass(avgPnl) },
+      { v: fmtDollars(totalPnl), cls: pnlClass(totalPnl) },
+    ];
+  }).filter(r => r != null);
+
+  $('wrBySpread').innerHTML = buildTable(headers, rows);
+}
+
+function renderRouteCompare(trades) {
+  const groups = groupBy(trades, t => t.fill_route);
+  const headers = ['Route', 'Trades', 'Win Rate', 'Avg P&L', 'Total P&L', 'Avg Fees', 'Avg Latency', 'Avg Spread'];
+  const rows = Object.entries(groups).map(([route, trades]) => {
+    const wr = trades.filter(t => t.is_win).length / Math.max(trades.length, 1);
+    return [
+      route,
+      trades.length,
+      { v: fmtPct(wr), cls: pnlClass(wr - 0.5) },
+      { v: fmtDollars(mean(trades.map(t => t._netPnl))), cls: pnlClass(mean(trades.map(t => t._netPnl))) },
+      { v: fmtDollars(sum(trades.map(t => t._netPnl))), cls: pnlClass(sum(trades.map(t => t._netPnl))) },
+      fmtDollars(mean(trades.map(t => t._totalFees))),
+      mean(trades.filter(t => t.fill_latency_ms > 0).map(t => t.fill_latency_ms)).toFixed(0) + 'ms',
+      mean(trades.filter(t => t.entry_spread_cents > 0).map(t => t.entry_spread_cents)).toFixed(1) + '¢',
+    ];
+  }).sort((a, b) => b[1] - a[1]);
+
+  $('routeCompare').innerHTML = buildTable(headers, rows);
+}
+
+function renderSpreadByCat(trades) {
+  const groups = groupBy(trades, t => t.category);
+  const headers = ['Category', 'Trades', 'Avg Spread', 'Med Spread', 'Avg P&L', 'WR at ≤5¢', 'WR at >5¢'];
+  const rows = Object.entries(groups).map(([cat, trades]) => {
+    const withSpread = trades.filter(t => t.entry_spread_cents > 0);
+    const tight = withSpread.filter(t => t.entry_spread_cents <= 5);
+    const wide = withSpread.filter(t => t.entry_spread_cents > 5);
+    return [
+      cat,
+      withSpread.length,
+      withSpread.length > 0 ? mean(withSpread.map(t => t.entry_spread_cents)).toFixed(1) + '¢' : 'N/A',
+      withSpread.length > 0 ? median(withSpread.map(t => t.entry_spread_cents)).toFixed(1) + '¢' : 'N/A',
+      { v: fmtDollars(mean(trades.map(t => t._netPnl))), cls: pnlClass(mean(trades.map(t => t._netPnl))) },
+      tight.length > 0 ? fmtPct(tight.filter(t => t.is_win).length / tight.length) : 'N/A',
+      wide.length > 0 ? fmtPct(wide.filter(t => t.is_win).length / wide.length) : 'N/A',
+    ];
+  }).sort((a, b) => b[1] - a[1]);
+
+  $('spreadByCat').innerHTML = buildTable(headers, rows);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: Regime Detection
+// ═══════════════════════════════════════════════════════════════════
+function renderRegime() {
+  const closed = filtered.filter(t => !t.is_open).sort((a, b) => (a._opened || 0) - (b._opened || 0));
+
+  if (closed.length < 10) {
+    $('regimeCards').innerHTML = card('Insufficient Data', `${closed.length} trades`, 'yellow', 'Need ≥10 for regime analysis');
+    $('rollingWR').innerHTML = '<div class="muted">Need more trades</div>';
+    $('rollingPnl').innerHTML = '';
+    $('catOverTime').innerHTML = '';
+    $('regimeShifts').innerHTML = '';
+    return;
+  }
+
+  const windowSize = Math.min(20, Math.floor(closed.length / 3));
+
+  // Rolling win rate
+  const rollingWR = [];
+  const rollingPnlArr = [];
+  for (let i = windowSize - 1; i < closed.length; i++) {
+    const window = closed.slice(i - windowSize + 1, i + 1);
+    const wr = window.filter(t => t.is_win).length / window.length;
+    const avgPnl = mean(window.map(t => t._netPnl));
+    rollingWR.push({ idx: i, wr, date: closed[i]._opened });
+    rollingPnlArr.push({ idx: i, pnl: avgPnl, date: closed[i]._opened });
+  }
+
+  // Current regime detection
+  const recentWR = rollingWR.length > 0 ? rollingWR[rollingWR.length - 1].wr : 0;
+  const overallWR = closed.filter(t => t.is_win).length / closed.length;
+  const wrTrend = rollingWR.length >= 5
+    ? rollingWR[rollingWR.length - 1].wr - rollingWR[rollingWR.length - 5].wr
+    : 0;
+
+  // Volatility of win rate (stddev of rolling WR)
+  const wrValues = rollingWR.map(r => r.wr);
+  const wrStdDev = Math.sqrt(mean(wrValues.map(v => (v - mean(wrValues)) ** 2)));
+
+  let regimeLabel = 'Stable';
+  let regimeColor = 'green';
+  if (recentWR < overallWR - 0.1) { regimeLabel = 'Cold Streak'; regimeColor = 'red'; }
+  else if (recentWR > overallWR + 0.1) { regimeLabel = 'Hot Streak'; regimeColor = 'green'; }
+  if (wrStdDev > 0.15) { regimeLabel += ' (Volatile)'; regimeColor = 'yellow'; }
+
+  $('regimeCards').innerHTML = [
+    card('Current Regime', regimeLabel, regimeColor),
+    card('Recent WR (' + windowSize + ')', fmtPct(recentWR), recentWR >= overallWR ? 'green' : 'red', `Overall: ${fmtPct(overallWR)}`),
+    card('WR Trend', (wrTrend > 0 ? '+' : '') + fmtPct(wrTrend), wrTrend >= 0 ? 'green' : 'red', 'last 5 windows'),
+    card('WR Volatility', fmtPct(wrStdDev), wrStdDev > 0.15 ? 'yellow' : 'green', 'σ of rolling WR'),
+  ].join('');
+
+  // Render rolling WR as a sparkline-like bar chart
+  renderRollingChart('rollingWR', rollingWR, 'wr', 0, 1, { thresholds: [{ value: overallWR, label: 'Overall WR', color: 'var(--dim)' }] });
+
+  // Render rolling P&L
+  renderRollingChart('rollingPnl', rollingPnlArr, 'pnl');
+
+  // Category performance over time
+  renderCatOverTime(closed, windowSize);
+
+  // Regime shift detection
+  renderRegimeShifts(rollingWR, overallWR);
+}
+
+function renderRollingChart(containerId, data, field, fixedMin, fixedMax, opts = {}) {
+  if (data.length === 0) {
+    $(containerId).innerHTML = '<div class="muted">No data</div>';
+    return;
+  }
+
+  const values = data.map(d => d[field]);
+  const min = fixedMin !== undefined ? fixedMin : Math.min(...values);
+  const max = fixedMax !== undefined ? fixedMax : Math.max(...values);
+  const range = max - min || 1;
+
+  let html = '<div style="position:relative;height:100px;background:var(--bg);border-radius:4px;overflow:hidden;margin:8px 0">';
+
+  // Draw threshold lines
+  if (opts.thresholds) {
+    for (const th of opts.thresholds) {
+      const y = (1 - (th.value - min) / range) * 100;
+      html += `<div style="position:absolute;left:0;right:0;top:${y}%;border-top:1px dashed ${th.color};font-size:9px;color:${th.color};padding:0 4px">${th.label}</div>`;
+    }
+  }
+
+  // Draw bars
+  const barWidth = 100 / data.length;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i][field];
+    const h = Math.abs((v - min) / range) * 100;
+    const bottom = field === 'pnl' ? (v >= 0 ? ((-min) / range) * 100 : ((-min) / range) * 100 - Math.abs(v / range * 100)) : 0;
+    const color = field === 'wr'
+      ? (v >= 0.5 ? 'var(--green)' : 'var(--red)')
+      : (v >= 0 ? 'var(--green)' : 'var(--red)');
+    const dateStr = data[i].date ? new Date(data[i].date).toLocaleDateString() : '';
+
+    if (field === 'pnl') {
+      const zeroLine = Math.max(0, (-min) / range) * 100;
+      const barBottom = v >= 0 ? zeroLine : zeroLine - Math.abs(v / range) * 100;
+      const barHeight = Math.abs(v / range) * 100;
+      html += `<div style="position:absolute;left:${i * barWidth}%;width:${barWidth}%;bottom:${barBottom}%;height:${Math.max(barHeight, 0.5)}%;background:${color};opacity:0.7" title="${dateStr}: ${fmtDollars(v)}"></div>`;
+    } else {
+      html += `<div style="position:absolute;left:${i * barWidth}%;width:${barWidth}%;bottom:0;height:${Math.max(h, 0.5)}%;background:${color};opacity:0.7" title="${dateStr}: ${(v * 100).toFixed(1)}%"></div>`;
+    }
+  }
+
+  html += '</div>';
+
+  // Labels
+  if (data.length > 0) {
+    const first = data[0].date ? new Date(data[0].date).toLocaleDateString() : '';
+    const last = data[data.length - 1].date ? new Date(data[data.length - 1].date).toLocaleDateString() : '';
+    html += `<div style="display:flex;justify-content:space-between;font-size:10px;color:var(--dim)"><span>${first}</span><span>${last}</span></div>`;
+  }
+
+  $(containerId).innerHTML = html;
+}
+
+function renderCatOverTime(closed, windowSize) {
+  const categories = [...new Set(closed.map(t => t.category))];
+  if (categories.length === 0) {
+    $('catOverTime').innerHTML = '<div class="muted">No data</div>';
+    return;
+  }
+
+  const headers = ['Category', 'First Half WR', 'Second Half WR', 'Trend', 'First Half P&L', 'Second Half P&L'];
+  const mid = Math.floor(closed.length / 2);
+  const firstHalf = closed.slice(0, mid);
+  const secondHalf = closed.slice(mid);
+
+  const rows = categories.map(cat => {
+    const fh = firstHalf.filter(t => t.category === cat);
+    const sh = secondHalf.filter(t => t.category === cat);
+    if (fh.length < 3 && sh.length < 3) return null;
+    const fhWR = fh.length > 0 ? fh.filter(t => t.is_win).length / fh.length : 0;
+    const shWR = sh.length > 0 ? sh.filter(t => t.is_win).length / sh.length : 0;
+    const trend = shWR - fhWR;
+    return [
+      cat,
+      fh.length > 0 ? `${fmtPct(fhWR)} (n=${fh.length})` : 'N/A',
+      sh.length > 0 ? `${fmtPct(shWR)} (n=${sh.length})` : 'N/A',
+      { v: (trend > 0 ? '↑ +' : '↓ ') + fmtPct(Math.abs(trend)), cls: trend >= 0 ? 'positive' : 'negative' },
+      fh.length > 0 ? { v: fmtDollars(sum(fh.map(t => t._netPnl))), cls: pnlClass(sum(fh.map(t => t._netPnl))) } : 'N/A',
+      sh.length > 0 ? { v: fmtDollars(sum(sh.map(t => t._netPnl))), cls: pnlClass(sum(sh.map(t => t._netPnl))) } : 'N/A',
+    ];
+  }).filter(r => r != null);
+
+  $('catOverTime').innerHTML = buildTable(headers, rows);
+}
+
+function renderRegimeShifts(rollingWR, overallWR) {
+  if (rollingWR.length < 10) {
+    $('regimeShifts').innerHTML = '<div class="muted">Need more data</div>';
+    return;
+  }
+
+  // Detect significant shifts: WR crossing overall WR
+  const shifts = [];
+  for (let i = 1; i < rollingWR.length; i++) {
+    const prev = rollingWR[i - 1];
+    const curr = rollingWR[i];
+    const crossUp = prev.wr < overallWR && curr.wr >= overallWR;
+    const crossDown = prev.wr >= overallWR && curr.wr < overallWR;
+    if (crossUp || crossDown) {
+      const date = curr.date ? new Date(curr.date).toLocaleDateString() : `Trade #${curr.idx}`;
+      shifts.push({
+        date,
+        type: crossUp ? 'Recovery' : 'Downturn',
+        wr: curr.wr,
+        idx: curr.idx,
+      });
+    }
+  }
+
+  if (shifts.length === 0) {
+    $('regimeShifts').innerHTML = '<div class="muted">No significant regime shifts detected</div>';
+    return;
+  }
+
+  const headers = ['Date', 'Type', 'WR at Shift', 'Trade #'];
+  const rows = shifts.slice(-20).map(s => [
+    s.date,
+    { v: s.type, cls: s.type === 'Recovery' ? 'positive' : 'negative' },
+    fmtPct(s.wr),
+    s.idx,
+  ]);
+
+  $('regimeShifts').innerHTML = buildTable(headers, rows);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: Fees
+// ═══════════════════════════════════════════════════════════════════
+function renderFees() {
+  const closed = filtered.filter(t => !t.is_open);
+
+  const totalEntryFees = sum(closed.map(t => t.entry_fees || 0));
+  const totalExitFees = sum(closed.map(t => t.exit_fees || 0));
+  const totalFees = totalEntryFees + totalExitFees;
+  const totalPnl = sum(closed.map(t => t._netPnl));
+  const totalGross = sum(closed.map(t => t._grossPnl));
+  const avgFeePerTrade = closed.length > 0 ? totalFees / closed.length : 0;
+
+  // Fee as % of capital deployed
+  const totalCapital = sum(closed.map(t => Math.abs(t.entry_cost || 0)));
+
+  $('feeCards').innerHTML = [
+    card('Total Fees Paid', fmtDollars(totalFees), 'yellow'),
+    card('Entry Fees', fmtDollars(totalEntryFees), 'yellow', `${(totalEntryFees / Math.max(totalFees, 0.01) * 100).toFixed(0)}% of total`),
+    card('Exit Fees', fmtDollars(totalExitFees), 'yellow', `${(totalExitFees / Math.max(totalFees, 0.01) * 100).toFixed(0)}% of total`),
+    card('Fee/Trade', fmtDollars(avgFeePerTrade), '', 'average'),
+    card('Fee % of Gross', fmtPct(totalFees / Math.max(Math.abs(totalGross), 0.01)), totalFees / Math.max(Math.abs(totalGross), 0.01) > 0.3 ? 'red' : 'green'),
+    card('Fee % of Capital', fmtPct(totalFees / Math.max(totalCapital, 0.01)), '', 'of total deployed'),
+  ].join('');
+
+  // Fees by route
+  renderFeeGrouped('feesByRoute', closed, t => t.fill_route);
+  // Fees by category
+  renderFeeGrouped('feesByCat', closed, t => t.category);
+
+  // Fee impact analysis
+  renderFeeImpact(closed);
+
+  // Daily fee totals
+  renderDailyFees(closed);
+}
+
+function renderFeeGrouped(containerId, trades, keyFn) {
+  const groups = groupBy(trades, keyFn);
+  const headers = ['Group', 'Trades', 'Entry Fees', 'Exit Fees', 'Total Fees', 'Fee/Trade', 'Fee % of P&L'];
+  const rows = Object.entries(groups).map(([key, trades]) => {
+    const ef = sum(trades.map(t => t.entry_fees || 0));
+    const xf = sum(trades.map(t => t.exit_fees || 0));
+    const tf = ef + xf;
+    const pnl = Math.abs(sum(trades.map(t => t._grossPnl)));
+    return [
+      key,
+      trades.length,
+      fmtDollars(ef),
+      fmtDollars(xf),
+      { v: fmtDollars(tf), cls: 'yellow' },
+      fmtDollars(tf / Math.max(trades.length, 1)),
+      fmtPct(tf / Math.max(pnl, 0.01)),
+    ];
+  }).sort((a, b) => b[1] - a[1]);
+
+  $(containerId).innerHTML = buildTable(headers, rows);
+}
+
+function renderFeeImpact(trades) {
+  // Show: if fees were reduced by X%, what would P&L be?
+  const currentPnl = sum(trades.map(t => t._netPnl));
+  const currentFees = sum(trades.map(t => t._totalFees));
+
+  const scenarios = [0, 0.1, 0.25, 0.5, 0.75, 1.0];
+  const data = scenarios.map(reduction => {
+    const savedFees = currentFees * reduction;
+    const newPnl = currentPnl + savedFees;
+    return {
+      label: reduction === 0 ? 'Current' : `${(reduction * 100).toFixed(0)}% fee reduction`,
+      value: newPnl,
+      color: newPnl >= 0 ? 'green' : 'red',
+      displayValue: fmtDollars(newPnl),
+      valueClass: pnlClass(newPnl),
+    };
+  });
+
+  const maxVal = Math.max(...data.map(d => Math.abs(d.value)), 0.01);
+  $('feeImpact').innerHTML = `
+    <div class="muted" style="margin-bottom:8px">What if fees were reduced?</div>
+    ${buildBarChart(data, maxVal)}
+  `;
+}
+
+function renderDailyFees(trades) {
+  const byDay = groupBy(trades, t => {
+    if (!t._closed) return 'unknown';
+    return new Date(t._closed).toISOString().split('T')[0];
+  });
+
+  const days = Object.keys(byDay).sort();
+  const headers = ['Date', 'Trades', 'Entry Fees', 'Exit Fees', 'Total Fees', 'Net P&L', 'Fee % of Gross'];
+  const rows = days.map(day => {
+    const trades = byDay[day];
+    const ef = sum(trades.map(t => t.entry_fees || 0));
+    const xf = sum(trades.map(t => t.exit_fees || 0));
+    const tf = ef + xf;
+    const gross = Math.abs(sum(trades.map(t => t._grossPnl)));
+    const net = sum(trades.map(t => t._netPnl));
+    return [
+      day,
+      trades.length,
+      fmtDollars(ef),
+      fmtDollars(xf),
+      { v: fmtDollars(tf), cls: 'yellow' },
+      { v: fmtDollars(net), cls: pnlClass(net) },
+      fmtPct(tf / Math.max(gross, 0.01)),
+    ];
+  });
+
+  $('dailyFees').innerHTML = buildTable(headers, rows);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB: All Trades
+// ═══════════════════════════════════════════════════════════════════
+function renderAllTrades() {
+  const trades = filtered.slice().sort((a, b) => (b._opened || 0) - (a._opened || 0));
+  const showing = trades.slice(0, 200); // limit for performance
+
+  const headers = ['Opened', 'Ticker', 'Side', 'Contracts', 'Entry', 'Exit', 'P&L', 'Fees', 'Route', 'Exit Reason', 'Hold', 'MAE', 'MFE', 'Edge', 'Category'];
+  const rows = showing.map(t => {
+    const opened = t._opened ? new Date(t._opened).toLocaleString() : '';
+    const mae = t.mae_cents || (t.min_unrealized_pnl_cents < 0 ? Math.abs(t.min_unrealized_pnl_cents) : 0);
+    const mfe = t.mfe_cents || (t.max_unrealized_pnl_cents > 0 ? t.max_unrealized_pnl_cents : 0);
+    return [
+      opened,
+      t.ticker ? t.ticker.substring(0, 30) : '',
+      t.side,
+      t.contracts,
+      (t.entry_price * 100).toFixed(0) + '¢',
+      t.is_open ? { v: 'OPEN', cls: 'muted' } : (t.exit_price * 100).toFixed(0) + '¢',
+      { v: t.is_open ? '—' : fmtDollars(t._netPnl), cls: t.is_open ? 'muted' : pnlClass(t._netPnl) },
+      { v: fmtDollars(t._totalFees), cls: 'yellow' },
+      t.fill_route,
+      t.exit_reason || '—',
+      formatDuration(t.hold_duration_secs || 0),
+      mae > 0 ? mae + '¢' : '—',
+      mfe > 0 ? mfe + '¢' : '—',
+      fmtPct(t.signal_abs_edge || 0),
+      t.category,
+    ];
+  });
+
+  let html = '';
+  if (trades.length > 200) {
+    html += `<div class="muted" style="margin-bottom:8px">Showing 200 of ${trades.length} trades</div>`;
+  }
+  html += buildTable(headers, rows);
+  $('allTradesTable').innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// UI INTERACTION
+// ═══════════════════════════════════════════════════════════════════
+function toggleCollapse(el) {
+  el.classList.toggle('collapsed');
+}
+
+function resetFilters() {
+  document.getElementById('outcomeFilter').value = 'closed';
+  document.getElementById('sideFilter').value = 'all';
+  document.getElementById('routeFilter').value = 'all';
+  // Check all checkboxes
+  document.querySelectorAll('.cat-grid input[type="checkbox"]').forEach(cb => cb.checked = true);
+  // Reset time
+  document.querySelectorAll('.time-chip').forEach(c => c.classList.remove('active'));
+  document.querySelector('[data-window="all"]').classList.add('active');
+  activeTimeWindow = 'all';
+  document.getElementById('customDateRange').style.display = 'none';
+  recalc();
+}
+
+// Tab switching
+document.getElementById('tabBar').addEventListener('click', function(e) {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  const tabId = tab.dataset.tab;
+
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  tab.classList.add('active');
+  document.getElementById('tab-' + tabId).classList.add('active');
+});
+
+// Time chip switching
+document.getElementById('timeChips').addEventListener('click', function(e) {
+  const chip = e.target.closest('.time-chip');
+  if (!chip) return;
+  document.querySelectorAll('.time-chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  activeTimeWindow = chip.dataset.window;
+  document.getElementById('customDateRange').style.display = activeTimeWindow === 'custom' ? 'block' : 'none';
+  recalc();
+});
+
+// Auto-recalc on filter change
+document.querySelectorAll('#outcomeFilter, #sideFilter, #routeFilter').forEach(el => {
+  el.addEventListener('change', recalc);
+});
+
+// Custom date range
+document.querySelectorAll('#timeFrom, #timeTo').forEach(el => {
+  el.addEventListener('change', () => { if (activeTimeWindow === 'custom') recalc(); });
+});
+
+// Sortable tables
+document.addEventListener('click', function(e) {
+  const th = e.target.closest('th[data-col]');
+  if (!th) return;
+  const table = th.closest('table');
+  const col = parseInt(th.dataset.col);
+  const tbody = table.querySelector('tbody');
+  const rows = [...tbody.querySelectorAll('tr')];
+  const isAsc = th.classList.contains('sorted-asc');
+
+  // Clear all sort indicators in this table
+  table.querySelectorAll('th').forEach(h => h.classList.remove('sorted-asc', 'sorted-desc'));
+  th.classList.add(isAsc ? 'sorted-desc' : 'sorted-asc');
+
+  rows.sort((a, b) => {
+    let aVal = a.children[col]?.textContent || '';
+    let bVal = b.children[col]?.textContent || '';
+    // Try numeric sort
+    const aNum = parseFloat(aVal.replace(/[$%¢,ms]/g, ''));
+    const bNum = parseFloat(bVal.replace(/[$%¢,ms]/g, ''));
+    if (!isNaN(aNum) && !isNaN(bNum)) {
+      return isAsc ? bNum - aNum : aNum - bNum;
+    }
+    return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+  });
+
+  for (const row of rows) tbody.appendChild(row);
+});
+
+// Category/market type checkbox changes trigger recalc
+document.addEventListener('change', function(e) {
+  if (e.target.closest('.cat-grid')) recalc();
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════
+loadData();
+</script>
+</body>
+</html>

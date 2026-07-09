@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strategy Analysis — Kalshi Bot</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--border:#30363d;--text:#e6edf3;--dim:#8b949e;--green:#3fb950;--red:#f85149;--blue:#58a6ff;--yellow:#d29922;--purple:#bc8cff}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* Header */
+.header{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.header h1{font-size:16px;font-weight:600}
+.header .back{color:var(--dim);font-size:13px}
+.header .status{font-size:12px;margin-left:auto}
+.header .status.loaded{color:var(--green)}
+.header .status.loading{color:var(--yellow)}
+.header .status.error{color:var(--red)}
+
+/* Layout */
+.container{display:grid;grid-template-columns:320px 1fr;gap:0;min-height:calc(100vh - 43px)}
+.sidebar{background:var(--card);border-right:1px solid var(--border);overflow-y:auto;padding:16px;max-height:calc(100vh - 43px);position:sticky;top:43px}
+.main{padding:20px;overflow-y:auto}
+
+/* Sidebar controls */
+.filter-group{margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:12px}
+.filter-group:last-child{border-bottom:none}
+.filter-group h3{font-size:12px;text-transform:uppercase;color:var(--dim);margin-bottom:8px;letter-spacing:0.5px}
+.filter-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.filter-row label{flex:1;font-size:12px;color:var(--dim)}
+.filter-row input[type="range"]{flex:2;accent-color:var(--blue)}
+.filter-row .val{width:50px;text-align:right;font-size:12px;font-family:monospace;color:var(--text);cursor:pointer;border-bottom:1px dashed var(--border);padding:1px 2px;border-radius:2px;transition:.15s}
+.filter-row .val:hover{color:var(--blue);border-color:var(--blue)}
+.filter-row .val-input{width:56px;text-align:right;font-size:12px;font-family:monospace;color:var(--text);background:var(--bg);border:1px solid var(--blue);border-radius:3px;padding:1px 4px;outline:none}
+.filter-row select{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:4px 8px;border-radius:4px;font-size:12px;flex:2}
+.filter-row input[type="checkbox"]{accent-color:var(--blue)}
+.btn-row{display:flex;gap:8px;margin-top:8px}
+.btn{padding:6px 14px;background:var(--blue);color:#000;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600}
+.btn:hover{opacity:0.9}
+.btn.secondary{background:var(--border);color:var(--text)}
+.btn.small{padding:3px 8px;font-size:11px}
+
+/* Results */
+.results-grid{display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:12px;margin-bottom:20px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 16px}
+.stat-card .label{font-size:11px;color:var(--dim);text-transform:uppercase}
+.stat-card .value{font-size:24px;font-weight:700;margin-top:2px}
+.stat-card .sub{font-size:11px;color:var(--dim);margin-top:2px}
+.stat-card .value.green{color:var(--green)}
+.stat-card .value.red{color:var(--red)}
+.stat-card .value.blue{color:var(--blue)}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:16px;font-size:12px}
+th{background:rgba(255,255,255,.04);padding:8px 10px;text-align:left;font-weight:600;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:0.3px;white-space:nowrap;cursor:pointer;user-select:none}
+th:hover{color:var(--text)}
+th.sorted-asc::after{content:" ▲";color:var(--blue)}
+th.sorted-desc::after{content:" ▼";color:var(--blue)}
+td{padding:6px 10px;border-top:1px solid var(--border);white-space:nowrap}
+tr:hover{background:rgba(255,255,255,.03)}
+.positive{color:var(--green)}
+.negative{color:var(--red)}
+
+/* Section headers */
+.section-title{font-size:14px;font-weight:600;margin:20px 0 10px;padding:8px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;cursor:pointer}
+.section-title .chevron{font-size:11px;transition:transform .2s}
+.section-title.collapsed .chevron{transform:rotate(-90deg)}
+.collapsible{transition:max-height .3s ease}
+
+/* Presets */
+.preset-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{padding:4px 10px;background:var(--bg);border:1px solid var(--border);border-radius:12px;font-size:11px;cursor:pointer;color:var(--dim);transition:.15s}
+.chip:hover,.chip.active{border-color:var(--blue);color:var(--blue);background:rgba(88,166,255,.1)}
+.chip .delete-preset{margin-left:4px;color:var(--red);font-weight:700;cursor:pointer;font-size:13px;line-height:1;opacity:0.6;padding:0 2px}
+.chip .delete-preset:hover{opacity:1}
+.chip.saved{border-color:var(--purple);color:var(--purple)}
+.chip.saved:hover,.chip.saved.active{background:rgba(188,140,255,.1)}
+
+/* Time window */
+.time-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.time-chip{padding:3px 8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:10px;cursor:pointer;color:var(--dim);transition:.15s;white-space:nowrap}
+.time-chip:hover,.time-chip.active{border-color:var(--blue);color:var(--blue);background:rgba(88,166,255,.1)}
+.time-chip.active{font-weight:600}
+.date-input{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:4px 6px;border-radius:4px;font-size:11px;font-family:monospace;width:100%}
+.date-input:focus{border-color:var(--blue);outline:none}
+.time-range-info{font-size:10px;color:var(--dim);margin-top:4px;padding:4px 6px;background:rgba(255,255,255,.02);border-radius:4px}
+.day-chips{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}
+.day-chip{padding:2px 6px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:9px;cursor:pointer;color:var(--dim);transition:.15s;font-family:monospace}
+.day-chip:hover,.day-chip.active{border-color:var(--green);color:var(--green);background:rgba(63,185,80,.1)}
+.day-chip.active{font-weight:600}
+
+/* Budget section */
+.budget-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.budget-row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);font-size:12px}
+
+/* Responsive */
+@media(max-width:900px){
+  .container{grid-template-columns:1fr}
+  .sidebar{max-height:none;position:relative;top:0}
+}
+
+/* Exit strategy toggles */
+.exit-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.exit-toggle{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--dim)}
+.exit-toggle input:checked ~ span{color:var(--text)}
+
+/* Category checkboxes */
+.cat-grid{display:flex;flex-wrap:wrap;gap:6px 12px}
+.cat-toggle{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim);cursor:pointer}
+.cat-toggle input:checked ~ span{color:var(--text);font-weight:500}
+
+/* Losers panel */
+.loser-detail{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 12px;margin-bottom:6px;font-size:11px;font-family:monospace}
+.loser-detail .bad{color:var(--red)}
+.loser-detail .good{color:var(--green)}
+
+.hidden{display:none!important}
+
+/* Top strategies banner */
+.top-banner{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:16px;padding:12px;background:linear-gradient(135deg,rgba(63,185,80,.06),rgba(88,166,255,.06));border:1px solid var(--border);border-radius:10px}
+.top-banner .top-item{padding:8px 12px;background:var(--card);border-radius:6px;border:1px solid var(--border)}
+.top-banner .top-item .top-label{font-size:10px;text-transform:uppercase;color:var(--dim);letter-spacing:0.5px;margin-bottom:2px}
+.top-banner .top-item .top-value{font-size:14px;font-weight:700}
+.top-banner .top-item .top-desc{font-size:10px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-banner .top-item .apply-link{font-size:10px;color:var(--blue);cursor:pointer;margin-top:2px;display:inline-block}
+.top-banner .top-item .apply-link:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <a class="back" href="/">← Dashboard</a>
+  <h1>Strategy Analysis</h1>
+  <span class="status loading" id="loadStatus">Loading data...</span>
+</div>
+
+<div class="container">
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SIDEBAR — Filters & Controls -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="sidebar">
+
+  <div class="filter-group">
+    <h3>Time Window</h3>
+    <div class="time-chips" id="timeChips">
+      <div class="time-chip active" data-window="beta2">Beta 2</div>
+      <div class="time-chip" data-window="all">All Time</div>
+      <div class="time-chip" data-window="24h">Last 24h</div>
+      <div class="time-chip" data-window="48h">Last 48h</div>
+      <div class="time-chip" data-window="7d">Last 7d</div>
+      <div class="time-chip" data-window="today">Today</div>
+      <div class="time-chip" data-window="yesterday">Yesterday</div>
+      <div class="time-chip" data-window="custom">Custom</div>
+    </div>
+    <button class="btn small secondary" id="loadAllBtn" onclick="loadData(0)" style="margin-top:6px;font-size:10px">📦 Load All Data (slow)</button>
+    <div id="customDateRange" style="display:none">
+      <div class="filter-row" style="margin-bottom:4px">
+        <label style="width:36px">From</label>
+        <input type="datetime-local" class="date-input" id="timeFrom">
+      </div>
+      <div class="filter-row">
+        <label style="width:36px">To</label>
+        <input type="datetime-local" class="date-input" id="timeTo">
+      </div>
+    </div>
+    <div class="day-chips" id="dayChips"></div>
+    <div class="time-range-info" id="timeInfo">Loading date range...</div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Strategy Presets</h3>
+    <div class="preset-chips" id="presetChips">
+      <div class="chip active" data-preset="base">Base (10-90c, edge>5%)</div>
+      <div class="chip" data-preset="no_only">NO-side Only</div>
+      <div class="chip" data-preset="high_wr">90% WR</div>
+      <div class="chip" data-preset="high_ppt">$0.20/trade</div>
+      <div class="chip" data-preset="balanced">Balanced</div>
+      <div class="chip" data-preset="everything">All Trades</div>
+      <div class="chip" data-preset="live_config" style="border-color:var(--yellow);color:var(--yellow)">⚡ Live Config</div>
+    </div>
+    <div class="btn-row" style="margin-top:6px">
+      <input type="text" id="presetNameInput" placeholder="Preset name..." style="flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-size:11px">
+      <button class="btn small" onclick="saveCurrentPreset()">💾 Save</button>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Exit Strategy</h3>
+    <div class="filter-row">
+      <label>Primary Exit</label>
+      <select id="exitSelect">
+        <option value="settlement">Settlement (hold to expiry)</option>
+        <option value="time_120m" selected>time_120m (2hr)</option>
+        <option value="time_60m">time_60m (1hr)</option>
+        <option value="time_30m">time_30m (30min)</option>
+        <option value="time_15m">time_15m (15min)</option>
+        <option value="TP_50">TP 50%</option>
+        <option value="TP_40">TP 40%</option>
+        <option value="TP_30">TP 30%</option>
+        <option value="TP_25">TP 25%</option>
+        <option value="TP_20">TP 20%</option>
+        <option value="TP_10">TP 10%</option>
+        <option value="trail_20_15">Trail 20/15</option>
+        <option value="trail_10_8">Trail 10/8</option>
+        <option value="ESL_20">ESL 20% (emergency SL)</option>
+        <option value="ESL_25">ESL 25%</option>
+        <option value="ESL_30">ESL 30%</option>
+        <option value="ESL_35">ESL 35%</option>
+      </select>
+    </div>
+    <div class="filter-row">
+      <label style="display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="exitSL30" /> Add SL_30
+      </label>
+      <label style="display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="exitTP50" /> Add TP_50
+      </label>
+    </div>
+    <div class="filter-row">
+      <label style="display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="exitESL" /> Add ESL
+      </label>
+      <select id="eslLevel" style="width:80px;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:3px 6px;border-radius:4px;font-size:11px">
+        <option value="ESL_20">20%</option>
+        <option value="ESL_25">25%</option>
+        <option value="ESL_30">30%</option>
+        <option value="ESL_35" selected>35%</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Side Filter</h3>
+    <div class="filter-row">
+      <select id="sideFilter" style="flex:1">
+        <option value="both">Both (YES + NO)</option>
+        <option value="NO">NO Only</option>
+        <option value="YES">YES Only</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Entry Price</h3>
+    <div class="filter-row">
+      <label>Min</label>
+      <input type="range" id="priceMin" min="0" max="95" value="10" step="1">
+      <span class="val" id="priceMinVal">10¢</span>
+    </div>
+    <div class="filter-row">
+      <label>Max</label>
+      <input type="range" id="priceMax" min="5" max="100" value="90" step="1">
+      <span class="val" id="priceMaxVal">90¢</span>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Edge (Absolute)</h3>
+    <div class="filter-row">
+      <label>Min</label>
+      <input type="range" id="edgeMin" min="0" max="60" value="5" step="1">
+      <span class="val" id="edgeMinVal">5%</span>
+    </div>
+    <div class="filter-row">
+      <label>Max (Cap)</label>
+      <input type="range" id="edgeMax" min="1" max="100" value="100" step="1">
+      <span class="val" id="edgeMaxVal">OFF</span>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>DVOL Gate (Crypto)</h3>
+    <div class="filter-row">
+      <label>Max DVOL</label>
+      <input type="range" id="dvolMax" min="10" max="100" value="100" step="1">
+      <span class="val" id="dvolMaxVal">OFF</span>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Volume 24h</h3>
+    <div class="filter-row">
+      <label>Min</label>
+      <input type="number" id="volMin" min="0" max="999999" value="0" step="1" style="width:70px;text-align:center;background:#1a1a2e;color:#0ff;border:1px solid #333;border-radius:4px;padding:2px 4px;font-size:0.85em;">
+      <span class="val" id="volMinVal">0</span>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Model Scores</h3>
+    <div class="filter-row">
+      <label>Z-Score ≥</label>
+      <input type="range" id="zMin" min="0" max="60" value="0" step="1">
+      <span class="val" id="zMinVal">0.0</span>
+    </div>
+    <div class="filter-row">
+      <label>R-Score ≥</label>
+      <input type="range" id="rMin" min="0" max="50" value="0" step="1">
+      <span class="val" id="rMinVal">0.00</span>
+    </div>
+    <div class="filter-row">
+      <label>Kelly ≥</label>
+      <input type="range" id="kellyMin" min="0" max="100" value="0" step="1">
+      <span class="val" id="kellyMinVal">0.00</span>
+    </div>
+    <div class="filter-row">
+      <label>Score ≥</label>
+      <input type="range" id="scoreMin" min="0" max="100" value="0" step="5">
+      <span class="val" id="scoreMinVal">0.0</span>
+    </div>
+    <div class="filter-row">
+      <label>Confidence ≥</label>
+      <input type="range" id="confMin" min="0" max="99" value="0" step="1">
+      <span class="val" id="confMinVal">0.00</span>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Other Filters</h3>
+    <div class="filter-row">
+      <label>Strike Dist ≥</label>
+      <input type="number" id="distMin" min="0" max="5000" value="0" step="1" style="width:60px;text-align:center;background:#1a1a2e;color:#0ff;border:1px solid #333;border-radius:4px;padding:2px 4px;font-size:0.85em;">
+      <span class="val" id="distMinVal">0.00%</span>
+    </div>
+    <div class="filter-row">
+      <label>Strike Dist ≤</label>
+      <input type="number" id="distMax" min="1" max="5000" value="1000" step="1" style="width:60px;text-align:center;background:#1a1a2e;color:#0ff;border:1px solid #333;border-radius:4px;padding:2px 4px;font-size:0.85em;">
+      <span class="val" id="distMaxVal">OFF</span>
+    </div>
+    <div class="filter-row">
+      <label style="display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="noMomPen" /> No Momentum Penalty
+      </label>
+    </div>
+    <div class="filter-row">
+      <label style="display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="noAssetPen" /> No Asset Penalty
+      </label>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Categories</h3>
+    <div class="cat-grid" id="categoryCheckboxes">
+      <label class="cat-toggle"><input type="checkbox" id="catCrypto" checked /><span>Crypto</span></label>
+      <label class="cat-toggle"><input type="checkbox" id="catFinance" checked /><span>Finance</span></label>
+      <label class="cat-toggle"><input type="checkbox" id="catWeather" /><span>Weather</span></label>
+      <label class="cat-toggle"><input type="checkbox" id="catCommodities" /><span>Commodities</span></label>
+      <label class="cat-toggle"><input type="checkbox" id="catForex" /><span>Forex</span></label>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Market Type</h3>
+    <div class="cat-grid" id="marketTypeCheckboxes">
+      <label class="cat-toggle"><input type="checkbox" id="mt15min" checked /><span>15 min</span></label>
+      <label class="cat-toggle"><input type="checkbox" id="mtHourly" checked /><span>Hourly</span></label>
+      <label class="cat-toggle"><input type="checkbox" id="mtDaily" checked /><span>Daily</span></label>
+      <label class="cat-toggle"><input type="checkbox" id="mtWeekly" checked /><span>Weekly</span></label>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Min Time to Expiry</h3>
+    <div class="filter-row">
+      <label>Min</label>
+      <input type="range" id="minExpiry" min="0" max="480" value="30" step="5">
+      <span class="val" id="minExpiryVal" title="Click to edit">30m</span>
+    </div>
+  </div>
+
+  <div class="filter-group">
+    <h3>Budget Projection</h3>
+    <div class="filter-row">
+      <label>Budget $</label>
+      <input type="range" id="budget" min="10" max="10000" value="50" step="10">
+      <span class="val" id="budgetVal">$50</span>
+    </div>
+    <div class="filter-row">
+      <label>Contract Min</label>
+      <input type="range" id="contractMin" min="1" max="100" value="1" step="1">
+      <span class="val" id="contractMinVal">1</span>
+    </div>
+    <div class="filter-row">
+      <label>Contract Max</label>
+      <input type="range" id="contractMax" min="1" max="100" value="3" step="1">
+      <span class="val" id="contractMaxVal">3</span>
+    </div>
+    <div class="filter-row">
+      <label>Sizing By</label>
+      <select id="sizingMethod">
+        <option value="fixed">Fixed (use max)</option>
+        <option value="confidence" selected>Confidence</option>
+        <option value="edge">Edge Size</option>
+        <option value="kelly">Kelly Fraction</option>
+        <option value="z_score">Z-Score</option>
+      </select>
+    </div>
+    <div class="filter-row">
+      <label>Active hrs</label>
+      <select id="activeHours">
+        <option value="12">12h/day</option>
+        <option value="16" selected>16h/day</option>
+        <option value="24">24h/day</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn secondary" onclick="resetFilters()">Reset All</button>
+    <button class="btn" onclick="refreshData()">↻ Reload Data</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- MAIN CONTENT — Results -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="main">
+
+  <!-- Top Strategies Banner -->
+  <div class="top-banner" id="topBanner">
+    <div class="top-item" id="topPnL"><div class="top-label">🏆 Best Total PnL</div><div class="top-value">—</div><div class="top-desc">Loading...</div></div>
+    <div class="top-item" id="topWR"><div class="top-label">🎯 Best Win Rate</div><div class="top-value">—</div><div class="top-desc">Loading...</div></div>
+    <div class="top-item" id="topPPT"><div class="top-label">💰 Best $/Trade</div><div class="top-value">—</div><div class="top-desc">Loading...</div></div>
+    <div class="top-item" id="topVol"><div class="top-label">📈 Most Trades (>55% WR)</div><div class="top-value">—</div><div class="top-desc">Loading...</div></div>
+  </div>
+
+  <!-- Stats cards -->
+  <div class="results-grid" id="statsCards">
+    <div class="stat-card"><div class="label">Qualifying Trades</div><div class="value blue" id="sTrades">—</div><div class="sub" id="sTradesRate"></div></div>
+    <div class="stat-card"><div class="label">Win Rate</div><div class="value" id="sWR">—</div><div class="sub" id="sWL"></div></div>
+    <div class="stat-card"><div class="label">Total PnL</div><div class="value" id="sPnL">—</div><div class="sub" id="sPnLBreak"></div></div>
+    <div class="stat-card"><div class="label">$ / Trade</div><div class="value" id="sPPT">—</div><div class="sub" id="sROI"></div></div>
+    <div class="stat-card"><div class="label">Losers</div><div class="value red" id="sLosers">—</div><div class="sub" id="sLossPnL"></div></div>
+    <div class="stat-card"><div class="label">Daily Estimate</div><div class="value green" id="sDaily">—</div><div class="sub" id="sMonthly"></div></div>
+  </div>
+
+  <!-- Category breakdown -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Category Breakdown</div>
+  <table class="collapsible" id="categoryTable">
+    <thead><tr><th>Category</th><th>Trades</th><th>WR</th><th>PnL</th><th>$/trade</th><th>Avg Cts</th></tr></thead>
+    <tbody id="categoryBody"></tbody>
+  </table>
+
+  <!-- Market type breakdown -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Hourly vs Daily</div>
+  <table class="collapsible" id="marketTypeTable">
+    <thead><tr><th>Type</th><th>Trades</th><th>WR</th><th>PnL</th><th>$/trade</th><th>Avg Cts</th></tr></thead>
+    <tbody id="marketTypeBody"></tbody>
+  </table>
+
+  <!-- Side comparison -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Side Comparison</div>
+  <table class="collapsible" id="sideTable">
+    <thead><tr><th>Side</th><th>Trades</th><th>WR</th><th>PnL</th><th>$/trade</th><th>Avg Entry</th></tr></thead>
+    <tbody id="sideBody"></tbody>
+  </table>
+
+  <!-- Daily PnL Breakdown -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Daily PnL Breakdown</div>
+  <table class="collapsible" id="dailyTable">
+    <thead><tr><th>Date</th><th>Trades</th><th>WR</th><th>PnL</th><th>$/trade</th><th>Winners</th><th>Losers</th><th>Avg Cts</th></tr></thead>
+    <tbody id="dailyBody"></tbody>
+  </table>
+
+  <!-- Hour breakdown -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Hour of Day (UTC)</div>
+  <table class="collapsible" id="hourTable">
+    <thead><tr><th>Hour UTC</th><th>Trades</th><th>WR</th><th>PnL</th><th>$/trade</th></tr></thead>
+    <tbody id="hourBody"></tbody>
+  </table>
+
+  <!-- Ticker breakdown -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Ticker Performance</div>
+  <table class="collapsible" id="tickerTable">
+    <thead><tr>
+      <th>Event Ticker</th><th>Trades</th><th>W</th><th>L</th><th>WR</th><th>PnL</th><th>$/trade</th>
+    </tr></thead>
+    <tbody id="tickerBody"></tbody>
+  </table>
+
+  <!-- Budget projection -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Budget Projection</div>
+  <div class="collapsible" id="budgetSection">
+    <div class="results-grid" id="budgetCards">
+      <div class="stat-card"><div class="label">Trade Rate</div><div class="value blue" id="bRate">—</div><div class="sub">qualifying trades/hr</div></div>
+      <div class="stat-card"><div class="label">Capital per Position</div><div class="value" id="bCost">—</div><div class="sub" id="bConcurrent"></div></div>
+      <div class="stat-card"><div class="label">Daily Trades</div><div class="value" id="bTradesDay">—</div><div class="sub" id="bThroughput"></div></div>
+      <div class="stat-card"><div class="label">Daily PnL</div><div class="value green" id="bDaily">—</div><div class="sub" id="bMonthly"></div></div>
+      <div class="stat-card"><div class="label">Daily ROI</div><div class="value green" id="bROI">—</div><div class="sub">on budget</div></div>
+    </div>
+  </div>
+
+  <!-- Individual losers -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> Loser Details <span style="font-size:11px;color:var(--dim)" id="loserCount"></span></div>
+  <table class="collapsible" id="loserTable">
+    <thead><tr>
+      <th>Ticker</th><th>Side</th><th>Entry</th><th>PnL</th><th>Edge</th>
+      <th>Z</th><th>R</th><th>Kelly</th><th>Vol</th><th>Settled</th>
+    </tr></thead>
+    <tbody id="loserBody"></tbody>
+  </table>
+
+  <!-- All trades -->
+  <div class="section-title" onclick="toggleCollapse(this)"><span class="chevron">▼</span> All Qualifying Trades</div>
+  <table class="collapsible" id="allTable">
+    <thead><tr>
+      <th>Ticker</th><th>Side</th><th>Entry</th><th>Exit PnL</th><th>Cts</th><th>Edge</th>
+      <th>Z</th><th>R</th><th>Kelly</th><th>Score</th><th>Vol</th><th>Conf</th><th>Settled</th>
+    </tr></thead>
+    <tbody id="allBody"></tbody>
+  </table>
+</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════════════════
+let rawData = null;     // { open: [...], resolved: [...] }
+let resolved = [];      // resolved positions with settlement
+let dataTimeSpan = 0;   // hours of data
+let timeWindow = 'beta2'; // 'beta2', 'all', '24h', '48h', '7d', 'today', 'yesterday', 'custom', or 'day:YYYY-MM-DD'
+let timeFrom = null;    // Date object for custom range start
+let timeTo = null;      // Date object for custom range end
+let availableDays = []; // sorted list of date strings in data
+let loadedDays = 10;    // how many days of data was fetched from server (0 = all)
+
+// ═══════════════════════════════════════════════════════════════════
+// LOAD DATA
+// ═══════════════════════════════════════════════════════════════════
+async function loadData(days) {
+  if (days === undefined) days = loadedDays;
+  const st = document.getElementById('loadStatus');
+  st.textContent = days === 0 ? 'Loading ALL data...' : `Loading last ${days}d...`;
+  st.className = 'status loading';
+  try {
+    const resp = await fetch(`/api/shadow_raw?days=${days}`);
+    if (!resp.ok) throw new Error('API returned ' + resp.status);
+    rawData = await resp.json();
+    loadedDays = days;
+    resolved = (rawData.resolved || []).filter(p => p.settlement_result !== null && p.settlement_result !== undefined);
+
+    // Compute time span
+    if (resolved.length > 0) {
+      const times = resolved.map(p => new Date(p.opened_at.replace(/(\.\d{6})\d*/, '$1')).getTime()).filter(t => !isNaN(t));
+      if (times.length > 1) {
+        dataTimeSpan = (Math.max(...times) - Math.min(...times)) / 3600000;
+      }
+    }
+
+    const dayLabel = days === 0 ? 'all' : `${days}d`;
+    st.textContent = `${resolved.length} resolved, ${(rawData.open||[]).length} open (${dayLabel}, ${dataTimeSpan.toFixed(1)}h)`;
+    st.className = 'status loaded';
+    // Show/hide the load-all button
+    const loadAllBtn = document.getElementById('loadAllBtn');
+    if (loadAllBtn) loadAllBtn.style.display = days === 0 ? 'none' : '';
+    buildAvailableDays();
+    computeTopStrategies();
+    recalc();
+  } catch(e) {
+    st.textContent = 'Error: ' + e.message;
+    st.className = 'status error';
+    console.error(e);
+  }
+}
+
+function refreshData() { loadData(); }
+
+// ═══════════════════════════════════════════════════════════════════
+// TIME WINDOW FILTERING
+// ═══════════════════════════════════════════════════════════════════
+function buildAvailableDays() {
+  const daySet = new Set();
+  for (const p of resolved) {
+    try {
+      const d = new Date(p.opened_at.replace(/(\.\d{6})\d*/, '$1'));
+      if (!isNaN(d)) daySet.add(d.toISOString().slice(0, 10));
+    } catch(e) {}
+  }
+  availableDays = [...daySet].sort();
+  renderDayChips();
+  updateTimeInfo();
+}
+
+function renderDayChips() {
+  const container = document.getElementById('dayChips');
+  container.innerHTML = '';
+  for (const day of availableDays) {
+    const chip = document.createElement('div');
+    chip.className = 'day-chip' + (timeWindow === 'day:' + day ? ' active' : '');
+    chip.dataset.day = day;
+    // Show as short format: Mar 01, Mar 02, etc.
+    const dt = new Date(day + 'T12:00:00Z');
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    chip.textContent = monthNames[dt.getUTCMonth()] + ' ' + String(dt.getUTCDate()).padStart(2, '0');
+    chip.addEventListener('click', () => {
+      timeWindow = 'day:' + day;
+      document.querySelectorAll('.time-chip').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('.day-chip').forEach(c => c.classList.toggle('active', c.dataset.day === day));
+      document.getElementById('customDateRange').style.display = 'none';
+      updateTimeInfo();
+      recalc();
+    });
+    container.appendChild(chip);
+  }
+}
+
+function updateTimeInfo() {
+  const el = document.getElementById('timeInfo');
+  const filtered = getTimeFilteredResolved();
+  if (filtered.length === 0) {
+    el.textContent = 'No trades in selected window';
+    return;
+  }
+  const times = filtered.map(p => {
+    try { return new Date(p.opened_at.replace(/(\.\d{6})\d*/, '$1')).getTime(); }
+    catch { return NaN; }
+  }).filter(t => !isNaN(t));
+  const minT = new Date(Math.min(...times));
+  const maxT = new Date(Math.max(...times));
+  const spanH = ((maxT - minT) / 3600000).toFixed(1);
+  el.textContent = `${filtered.length} trades | ${minT.toISOString().slice(0,10)} → ${maxT.toISOString().slice(0,10)} (${spanH}h span)`;
+}
+
+function getTimeFilteredResolved() {
+  if (!resolved.length) return [];
+  const now = new Date();
+  let fromMs = 0, toMs = Infinity;
+
+  if (timeWindow === 'all') {
+    return resolved;
+  } else if (timeWindow === 'beta2') {
+    // Beta2 era: from Mar 18 2026 onwards (both-sides, P50-97c, SD≥0.5%, no weather)
+    fromMs = new Date('2026-03-18T00:00:00Z').getTime();
+  } else if (timeWindow === '24h') {
+    fromMs = now.getTime() - 24 * 3600000;
+  } else if (timeWindow === '48h') {
+    fromMs = now.getTime() - 48 * 3600000;
+  } else if (timeWindow === '7d') {
+    fromMs = now.getTime() - 7 * 24 * 3600000;
+  } else if (timeWindow === 'today') {
+    const todayStr = now.toISOString().slice(0, 10);
+    fromMs = new Date(todayStr + 'T00:00:00Z').getTime();
+    toMs = new Date(todayStr + 'T23:59:59.999Z').getTime();
+  } else if (timeWindow === 'yesterday') {
+    const y = new Date(now.getTime() - 24 * 3600000);
+    const yStr = y.toISOString().slice(0, 10);
+    fromMs = new Date(yStr + 'T00:00:00Z').getTime();
+    toMs = new Date(yStr + 'T23:59:59.999Z').getTime();
+  } else if (timeWindow.startsWith('day:')) {
+    const dayStr = timeWindow.slice(4);
+    fromMs = new Date(dayStr + 'T00:00:00Z').getTime();
+    toMs = new Date(dayStr + 'T23:59:59.999Z').getTime();
+  } else if (timeWindow === 'custom') {
+    if (timeFrom) fromMs = timeFrom.getTime();
+    if (timeTo) toMs = timeTo.getTime();
+  }
+
+  return resolved.filter(p => {
+    try {
+      const t = new Date(p.opened_at.replace(/(\.\d{6})\d*/, '$1')).getTime();
+      return t >= fromMs && t <= toMs;
+    } catch { return false; }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TOP STRATEGIES — auto-computed on data load
+// ═══════════════════════════════════════════════════════════════════
+let topStrategyConfigs = {}; // key → preset config for "Apply" links
+
+function computeTopStrategies() {
+  if (!resolved || resolved.length < 10) return;
+  const ENTRY_FEE = 0.01;
+  const sideOptions = ['both', 'YES', 'NO'];
+  const pLoOptions = [3, 10, 20, 30, 40, 50];
+  const pHiOptions = [60, 70, 80, 85, 90, 97];
+  const edgeOptions = [0, 2, 3, 5, 8, 10];
+  const mtOptions = ['all', 'fifteenmin', 'hourly', 'daily', 'weekly'];
+  const MIN_TRADES = 15;
+
+  let bestPnl = null, bestWR = null, bestPPT = null, bestVol = null;
+
+  for (const side of sideOptions) {
+    for (const plo of pLoOptions) {
+      for (const phi of pHiOptions) {
+        if (plo >= phi) continue;
+        for (const edge of edgeOptions) {
+          for (const mt of mtOptions) {
+            let wins = 0, losses = 0, totalPnl = 0;
+            for (const p of resolved) {
+              // Side filter
+              if (side !== 'both' && p.side !== side) continue;
+              // Price filter
+              const pc = Math.round(p.entry_price * 100);
+              if (pc < plo || pc > phi) continue;
+              // Edge filter
+              if (Math.abs(p.entry_edge || 0) * 100 < edge) continue;
+              // Market type
+              if (mt !== 'all') {
+                const pmt = classifyMarketType(p.ticker);
+                if (pmt !== mt) continue;
+              }
+              // settlement_result=true means YES won, =false means NO won
+              // For YES side: we win when YES wins (settlement_result=true)
+              // For NO side: we win when NO wins (settlement_result=false)
+              const traderWon = (p.side === 'YES') ? p.settlement_result : !p.settlement_result;
+              const pnl = traderWon ? (1.0 - p.entry_price - ENTRY_FEE) : (-p.entry_price - ENTRY_FEE);
+              if (pnl >= 0) wins++; else losses++;
+              totalPnl += pnl;
+            }
+            const n = wins + losses;
+            if (n < MIN_TRADES) continue;
+            const wr = wins / n;
+            const ppt = totalPnl / n;
+            const cfg = { side, plo, phi, edge, mt, n, wins, wr, totalPnl, ppt };
+
+            if (!bestPnl || totalPnl > bestPnl.totalPnl) bestPnl = cfg;
+            if (n >= 20 && (!bestWR || wr > bestWR.wr)) bestWR = cfg;
+            if (n >= 25 && (!bestPPT || ppt > bestPPT.ppt)) bestPPT = cfg;
+            if (wr > 0.55 && (!bestVol || n > bestVol.n)) bestVol = cfg;
+          }
+        }
+      }
+    }
+  }
+
+  function cfgToPreset(c) {
+    return {
+      exit: 'settlement', side: c.side === 'both' ? 'both' : c.side,
+      priceMin: c.plo, priceMax: c.phi, edgeMin: c.edge, edgeMax: 100, dvolMax: 100,
+      volMin: 0, zMin: 0, rMin: 0, kellyMin: 0, scoreMin: 0, confMin: 0, distMin: 0, distMax: 1000,
+      sl30: false, tp50: false, esl: false, eslLevel: 'ESL_35', noMomPen: false, noAssetPen: false,
+      categories: ['Crypto','Finance','Weather'], marketTypes: ['fifteenmin','hourly','daily','weekly'], minExpiry: 0
+    };
+  }
+
+  function describe(c) {
+    return `${c.side === 'both' ? 'Both' : c.side} ${c.plo}-${c.phi}¢ edge≥${c.edge}% ${c.mt} | ${c.n} trades, ${(c.wr*100).toFixed(0)}% WR`;
+  }
+
+  function renderTopItem(elId, value, cfg) {
+    const el = document.getElementById(elId);
+    if (!cfg) { el.querySelector('.top-value').textContent = '—'; el.querySelector('.top-desc').textContent = 'Insufficient data'; return; }
+    el.querySelector('.top-value').textContent = value;
+    el.querySelector('.top-value').className = 'top-value';
+    el.querySelector('.top-desc').textContent = describe(cfg);
+    // Remove old apply link
+    const oldLink = el.querySelector('.apply-link');
+    if (oldLink) oldLink.remove();
+    // Add apply link
+    const link = document.createElement('div');
+    link.className = 'apply-link';
+    link.textContent = '→ Apply this strategy';
+    const preset = cfgToPreset(cfg);
+    topStrategyConfigs[elId] = preset;
+    link.addEventListener('click', () => {
+      applyPresetValues(preset);
+    });
+    el.appendChild(link);
+  }
+
+  renderTopItem('topPnL', bestPnl ? `$${bestPnl.totalPnl.toFixed(2)}` : '—', bestPnl);
+  renderTopItem('topWR', bestWR ? `${(bestWR.wr*100).toFixed(1)}%` : '—', bestWR);
+  renderTopItem('topPPT', bestPPT ? `$${bestPPT.ppt.toFixed(4)}` : '—', bestPPT);
+  renderTopItem('topVol', bestVol ? `${bestVol.n} trades` : '—', bestVol);
+}
+
+function applyPresetValues(p) {
+  document.getElementById('exitSelect').value = p.exit || 'settlement';
+  document.getElementById('sideFilter').value = p.side || 'both';
+  document.getElementById('priceMin').value = p.priceMin;
+  document.getElementById('priceMax').value = p.priceMax;
+  document.getElementById('edgeMin').value = p.edgeMin;
+  document.getElementById('edgeMax').value = p.edgeMax !== undefined ? p.edgeMax : 100;
+  document.getElementById('dvolMax').value = p.dvolMax !== undefined ? p.dvolMax : 100;
+  document.getElementById('volMin').value = p.volMin || 0;
+  document.getElementById('zMin').value = (p.zMin || 0) * 10;
+  document.getElementById('rMin').value = (p.rMin || 0) * 100;
+  document.getElementById('kellyMin').value = (p.kellyMin || 0) * 100;
+  document.getElementById('scoreMin').value = (p.scoreMin || 0) * 10;
+  document.getElementById('confMin').value = (p.confMin || 0) * 100;
+  document.getElementById('distMin').value = p.distMin || 0;
+  document.getElementById('distMax').value = p.distMax || 1000;
+  document.getElementById('exitSL30').checked = !!p.sl30;
+  document.getElementById('exitTP50').checked = !!p.tp50;
+  document.getElementById('exitESL').checked = !!p.esl;
+  if (p.eslLevel) document.getElementById('eslLevel').value = p.eslLevel;
+  document.getElementById('noMomPen').checked = !!p.noMomPen;
+  document.getElementById('noAssetPen').checked = !!p.noAssetPen;
+  // Category checkboxes
+  const allCatsTS = ['Crypto','Finance','Weather','Commodities','Forex'];
+  const selCatsTS = p.categories || (p.category && p.category !== 'all' ? [p.category] : allCatsTS);
+  document.getElementById('catCrypto').checked = selCatsTS.includes('Crypto');
+  document.getElementById('catFinance').checked = selCatsTS.includes('Finance');
+  document.getElementById('catWeather').checked = selCatsTS.includes('Weather');
+  document.getElementById('catCommodities').checked = selCatsTS.includes('Commodities');
+  document.getElementById('catForex').checked = selCatsTS.includes('Forex');
+  // Market type checkboxes
+  const allMTv = ['fifteenmin','hourly','daily','weekly'];
+  const selMTv = p.marketTypes || (p.marketType === 'all' ? allMTv : p.marketType === 'hourly' ? ['fifteenmin','hourly'] : p.marketType === 'daily' ? ['daily','weekly'] : allMTv);
+  document.getElementById('mt15min').checked = selMTv.includes('fifteenmin');
+  document.getElementById('mtHourly').checked = selMTv.includes('hourly');
+  document.getElementById('mtDaily').checked = selMTv.includes('daily');
+  document.getElementById('mtWeekly').checked = selMTv.includes('weekly');
+  // Min expiry
+  document.getElementById('minExpiry').value = p.minExpiry != null ? p.minExpiry : 30;
+  updateLabels();
+  recalc();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EXIT STRATEGY SIMULATION
+// ═══════════════════════════════════════════════════════════════════
+function computeExitPnL(pos, exitNames) {
+  // Find the first exit among exitNames that crossed, return its PnL
+  // If none crossed, fall back to settlement PnL
+  let bestTime = null, bestPnl = null;
+  for (const c of (pos.exit_crossings || [])) {
+    if (exitNames.has(c.exit_name)) {
+      const ct = new Date(c.crossed_at.replace(/(\.\d{6})\d*/, '$1')).getTime();
+      if (bestTime === null || ct < bestTime) {
+        bestTime = ct;
+        bestPnl = c.simulated_pnl;
+      }
+    }
+  }
+  if (bestPnl !== null) return bestPnl;
+  // Settlement fallback — use pre-computed settlement_pnl (includes fees+contracts)
+  if (pos.settlement_pnl !== null && pos.settlement_pnl !== undefined) return pos.settlement_pnl;
+  // Last resort: manual calc accounting for side
+  const ENTRY_FEE = 0.01;
+  const traderWon = (pos.side === 'YES') ? pos.settlement_result : !pos.settlement_result;
+  return traderWon ? (1.0 - pos.entry_price - ENTRY_FEE) : (-pos.entry_price - ENTRY_FEE);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// FILTER + RECALC
+// ═══════════════════════════════════════════════════════════════════
+function getFilterValues() {
+  return {
+    side: document.getElementById('sideFilter').value,
+    priceMin: +document.getElementById('priceMin').value / 100,
+    priceMax: +document.getElementById('priceMax').value / 100,
+    edgeMin: +document.getElementById('edgeMin').value / 100,
+    edgeMax: +document.getElementById('edgeMax').value / 100,
+    dvolMax: +document.getElementById('dvolMax').value / 100,
+    volMin: +document.getElementById('volMin').value,
+    zMin: +document.getElementById('zMin').value / 10,
+    rMin: +document.getElementById('rMin').value / 100,
+    kellyMin: +document.getElementById('kellyMin').value / 100,
+    scoreMin: +document.getElementById('scoreMin').value / 10,
+    confMin: +document.getElementById('confMin').value / 100,
+    distMin: +document.getElementById('distMin').value / 10000,
+    distMax: +document.getElementById('distMax').value / 10000,
+    noMomPen: document.getElementById('noMomPen').checked,
+    noAssetPen: document.getElementById('noAssetPen').checked,
+    categories: getSelectedCategories(),
+    marketTypes: getSelectedMarketTypes(),
+    minExpiry: +document.getElementById('minExpiry').value,
+  };
+}
+
+function getSelectedMarketTypes() {
+  const types = [];
+  if (document.getElementById('mt15min').checked) types.push('fifteenmin');
+  if (document.getElementById('mtHourly').checked) types.push('hourly');
+  if (document.getElementById('mtDaily').checked) types.push('daily');
+  if (document.getElementById('mtWeekly').checked) types.push('weekly');
+  return types;
+}
+
+function getSelectedCategories() {
+  const cats = [];
+  if (document.getElementById('catCrypto').checked) cats.push('Crypto');
+  if (document.getElementById('catFinance').checked) cats.push('Finance');
+  if (document.getElementById('catWeather').checked) cats.push('Weather');
+  if (document.getElementById('catCommodities').checked) cats.push('Commodities');
+  if (document.getElementById('catForex').checked) cats.push('Forex');
+  return cats;
+}
+
+function isHourlyTicker(ticker) {
+  // Backward-compat wrapper: true=hourly-like, false=daily-like
+  const t = classifyMarketType(ticker);
+  if (t === 'hourly' || t === 'fifteenmin') return true;
+  if (t === 'daily' || t === 'weekly') return false;
+  return null;
+}
+
+function classifyMarketType(ticker) {
+  // 15-minute markets: KXBTC15M, KXETH15M, KXSOL15M
+  if (ticker.includes('15M')) return 'fifteenmin';
+  // Weather → daily
+  if (ticker.startsWith('KXHIGH') || ticker.startsWith('KXLOW')) return 'daily';
+  // Extract event part (after first '-')
+  const parts = ticker.split('-');
+  if (parts.length < 2) return 'daily';
+  const event = parts[1];
+  // Index format: Hxxxx → daily
+  const hIdx = event.lastIndexOf('H');
+  if (hIdx >= 0) {
+    const afterH = event.slice(hIdx + 1);
+    if (afterH.length === 4 && /^\d{4}$/.test(afterH)) return 'daily';
+  }
+  // Crypto: parse DDHH after month name
+  const monthMatch = event.match(/(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{4,})/);
+  if (monthMatch) {
+    const rest = monthMatch[2];
+    if (rest.length >= 4) {
+      const settleHour = parseInt(rest.slice(2, 4), 10);
+      if (settleHour === 17) return 'daily';
+      return 'hourly';
+    }
+  }
+  return 'daily';
+}
+
+// Contract sizing spread: map signal strength to contract count
+function computeContracts(pos, method, cMin, cMax) {
+  if (method === 'fixed') return cMax;
+  let ratio = 0; // 0..1 representing signal strength
+  switch(method) {
+    case 'confidence':
+      // Confidence typically 0.55-0.95 range, normalize to 0-1
+      ratio = Math.max(0, Math.min(1, ((pos.entry_confidence || 0.5) - 0.50) / 0.45));
+      break;
+    case 'edge':
+      // Edge typically 3-50%, normalize
+      ratio = Math.max(0, Math.min(1, (Math.abs(pos.entry_edge || 0) - 0.03) / 0.30));
+      break;
+    case 'kelly':
+      // Kelly typically 0-0.30
+      ratio = Math.max(0, Math.min(1, (pos.entry_kelly || 0) / 0.25));
+      break;
+    case 'z_score':
+      // Z-score typically 0-5
+      ratio = Math.max(0, Math.min(1, (pos.entry_z_score || 0) / 4.0));
+      break;
+  }
+  return Math.round(cMin + ratio * (cMax - cMin));
+}
+
+function getExitNames() {
+  const names = new Set();
+  const primary = document.getElementById('exitSelect').value;
+  if (primary !== 'settlement') names.add(primary);
+  if (document.getElementById('exitSL30').checked) names.add('SL_30');
+  if (document.getElementById('exitTP50').checked) names.add('TP_50');
+  if (document.getElementById('exitESL').checked) names.add(document.getElementById('eslLevel').value);
+  return names;
+}
+
+function passesFilter(p, f) {
+  if (f.side !== 'both' && p.side !== f.side) return false;
+  if (p.entry_price < f.priceMin || p.entry_price > f.priceMax) return false;
+  if (Math.abs(p.entry_edge || 0) < f.edgeMin) return false;
+  // Edge cap — skip if edge exceeds cap (100% = OFF)
+  if (f.edgeMax < 1.0 && Math.abs(p.entry_edge || 0) > f.edgeMax) return false;
+  // DVOL gate — only applies to Crypto positions (100% = OFF)
+  if (f.dvolMax < 1.0 && (p.category || '') === 'Crypto' && (p.entry_dvol || 0) > f.dvolMax) return false;
+  if ((p.entry_volume_24h || 0) < f.volMin) return false;
+  if ((p.entry_z_score || 0) < f.zMin) return false;
+  // Category filter (multi-select checkboxes)
+  if (f.categories && f.categories.length > 0) {
+    const pCat = p.category || 'unknown';
+    if (!f.categories.includes(pCat)) return false;
+  }
+  // Market type filter (multi-select checkboxes)
+  if (f.marketTypes && f.marketTypes.length > 0 && f.marketTypes.length < 4) {
+    const mt = classifyMarketType(p.ticker);
+    if (!f.marketTypes.includes(mt)) return false;
+  }
+  // Min time-to-expiry filter
+  if (f.minExpiry > 0 && p.mins_to_expiry != null && p.mins_to_expiry < f.minExpiry) return false;
+  if ((p.entry_r_score || 0) < f.rMin) return false;
+  if ((p.entry_kelly || 0) < f.kellyMin) return false;
+  if ((p.entry_score || 0) < f.scoreMin) return false;
+  if ((p.entry_confidence || 0) < f.confMin) return false;
+  if ((p.entry_strike_distance || 0) < f.distMin) return false;
+  if (f.distMax < 0.10 && (p.entry_strike_distance || 0) > f.distMax) return false;
+  if (f.noMomPen && (p.entry_momentum_penalty || 0) > 0) return false;
+  if (f.noAssetPen && (p.entry_asset_penalty || 0) > 0) return false;
+  return true;
+}
+
+function recalc() {
+  if (!resolved.length) return;
+  const f = getFilterValues();
+  const exits = getExitNames();
+  const isSettlement = document.getElementById('exitSelect').value === 'settlement' && !exits.size;
+
+  // Apply time window first, then other filters
+  const timeFiltered = getTimeFilteredResolved();
+
+  // Recompute time span for this window
+  if (timeFiltered.length > 0) {
+    const times = timeFiltered.map(p => { try { return new Date(p.opened_at.replace(/(\.\d{6})\d*/, '$1')).getTime(); } catch { return NaN; } }).filter(t => !isNaN(t));
+    if (times.length > 1) dataTimeSpan = (Math.max(...times) - Math.min(...times)) / 3600000;
+    else dataTimeSpan = 24; // single point, assume 24h
+  }
+
+  // Filter & compute PnL
+  const results = [];
+  for (const p of timeFiltered) {
+    if (!passesFilter(p, f)) continue;
+    const pnl = isSettlement ? computeExitPnL(p, new Set()) : computeExitPnL(p, exits);
+    results.push({ ...p, _pnl: pnl });
+  }
+
+  if (results.length === 0) {
+    document.getElementById('sTrades').textContent = '0';
+    document.getElementById('sWR').textContent = '—';
+    document.getElementById('sPnL').textContent = '$0.00';
+    document.getElementById('sPPT').textContent = '—';
+    document.getElementById('sLosers').textContent = '0';
+    document.getElementById('sDaily').textContent = '—';
+    return;
+  }
+
+  // Stats
+  const n = results.length;
+  const wins = results.filter(r => r._pnl >= 0).length;
+  const losses = n - wins;
+  const totalPnl = results.reduce((s, r) => s + r._pnl, 0);
+  const winnerPnl = results.filter(r => r._pnl >= 0).reduce((s, r) => s + r._pnl, 0);
+  const loserPnl = results.filter(r => r._pnl < 0).reduce((s, r) => s + r._pnl, 0);
+  const ppt = totalPnl / n;
+  const wr = (wins / n * 100);
+  const avgEntry = results.reduce((s, r) => s + r.entry_price, 0) / n;
+  const rate = dataTimeSpan > 0 ? n / dataTimeSpan : 0;
+
+  // Update stat cards
+  document.getElementById('sTrades').textContent = n;
+  document.getElementById('sTradesRate').textContent = rate > 0 ? `${rate.toFixed(1)}/hr over ${dataTimeSpan.toFixed(1)}h` : '';
+
+  const wrEl = document.getElementById('sWR');
+  wrEl.textContent = wr.toFixed(1) + '%';
+  wrEl.className = 'value ' + (wr >= 55 ? 'green' : wr >= 45 ? '' : 'red');
+  document.getElementById('sWL').textContent = `${wins}W / ${losses}L`;
+
+  const pnlEl = document.getElementById('sPnL');
+  pnlEl.textContent = '$' + totalPnl.toFixed(2);
+  pnlEl.className = 'value ' + (totalPnl >= 0 ? 'green' : 'red');
+  document.getElementById('sPnLBreak').textContent = `W: $${winnerPnl.toFixed(2)} | L: $${loserPnl.toFixed(2)}`;
+
+  const pptEl = document.getElementById('sPPT');
+  pptEl.textContent = '$' + ppt.toFixed(4);
+  pptEl.className = 'value ' + (ppt >= 0 ? 'green' : 'red');
+  document.getElementById('sROI').textContent = `ROI/trade: ${(ppt / avgEntry * 100).toFixed(1)}%`;
+
+  document.getElementById('sLosers').textContent = losses;
+  document.getElementById('sLossPnL').textContent = `$${loserPnl.toFixed(2)} total loss`;
+
+  // Budget projection with contract spread
+  const budget = +document.getElementById('budget').value;
+  const cMin = +document.getElementById('contractMin').value;
+  const cMax = +document.getElementById('contractMax').value;
+  const sizingMethod = document.getElementById('sizingMethod').value;
+  const activeHours = +document.getElementById('activeHours').value;
+
+  // Compute per-trade contract counts and weighted PnL
+  let totalContractPnl = 0;
+  let totalContracts = 0;
+  let totalCost = 0;
+  for (const r of results) {
+    const c = computeContracts(r, sizingMethod, cMin, cMax);
+    r._contracts = c;
+    totalContractPnl += r._pnl * c;
+    totalContracts += c;
+    totalCost += r.entry_price * c;
+  }
+  const avgContracts = n > 0 ? totalContracts / n : cMax;
+  const avgCost = n > 0 ? totalCost / n : avgEntry * cMax;
+  const contractPpt = n > 0 ? totalContractPnl / n : 0;
+  const maxConcurrent = avgCost > 0 ? Math.floor(budget / avgCost) : 1;
+  // With time exits, capital recycles; estimate hold
+  const primary = document.getElementById('exitSelect').value;
+  const holdHours = primary.includes('120') ? 2 : primary.includes('60') ? 1 : primary.includes('30') ? 0.5 : primary.includes('15') ? 0.25 : primary.includes('TP') ? 3 : 4;
+  const throughputPerHr = Math.min(rate, maxConcurrent / holdHours);
+  const tradesPerDay = throughputPerHr * activeHours;
+  const dailyPnl = tradesPerDay * contractPpt;
+  const monthlyPnl = dailyPnl * 30;
+  const dailyROI = (dailyPnl / budget * 100);
+
+  document.getElementById('bRate').textContent = rate.toFixed(1);
+  document.getElementById('bCost').textContent = '$' + avgCost.toFixed(2);
+  document.getElementById('bConcurrent').textContent = `max ${maxConcurrent} concurrent (avg ${avgContracts.toFixed(1)}c)`;
+  document.getElementById('bTradesDay').textContent = Math.round(tradesPerDay);
+  document.getElementById('bThroughput').textContent = `${throughputPerHr.toFixed(1)}/hr × ${activeHours}h`;
+  const bdEl = document.getElementById('bDaily');
+  bdEl.textContent = '$' + dailyPnl.toFixed(2);
+  bdEl.className = 'value ' + (dailyPnl >= 0 ? 'green' : 'red');
+  document.getElementById('bMonthly').textContent = `$${monthlyPnl.toFixed(0)}/month`;
+  document.getElementById('bROI').textContent = dailyROI.toFixed(1) + '%';
+
+  // Daily estimate on main card
+  const sdEl = document.getElementById('sDaily');
+  sdEl.textContent = '$' + dailyPnl.toFixed(2) + '/day';
+  sdEl.className = 'value ' + (dailyPnl >= 0 ? 'green' : 'red');
+  document.getElementById('sMonthly').textContent = `$${monthlyPnl.toFixed(0)}/mo @ $${budget} budget, ${cMin}-${cMax}c`;
+
+  // Category breakdown
+  renderCategoryTable(results);
+  // Market type breakdown
+  renderMarketTypeTable(results);
+  // Side comparison
+  renderSideTable(results);
+  // Daily PnL breakdown
+  renderDailyTable(results);
+  // Hour breakdown
+  renderHourTable(results);
+  // Ticker breakdown
+  renderTickerTable(results);
+  // Losers
+  renderLoserTable(results);
+  // All trades
+  renderAllTable(results);
+
+  // Update time info
+  updateTimeInfo();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// RENDER TABLES
+// ═══════════════════════════════════════════════════════════════════
+function renderCategoryTable(results) {
+  const body = document.getElementById('categoryBody');
+  body.innerHTML = '';
+  const cats = {};
+  for (const r of results) {
+    const c = r.category || 'unknown';
+    if (!cats[c]) cats[c] = { w: 0, l: 0, pnl: 0, cts: 0 };
+    if (r._pnl >= 0) cats[c].w++; else cats[c].l++;
+    cats[c].pnl += r._pnl * (r._contracts || 1);
+    cats[c].cts += (r._contracts || 1);
+  }
+  for (const [c, d] of Object.entries(cats).sort((a,b) => b[1].pnl - a[1].pnl)) {
+    const n = d.w + d.l;
+    const avgC = d.cts / n;
+    body.innerHTML += `<tr>
+      <td>${c}</td><td>${n}</td>
+      <td class="${d.w/n >= 0.55 ? 'positive' : d.w/n < 0.45 ? 'negative' : ''}">${(d.w/n*100).toFixed(0)}%</td>
+      <td class="${d.pnl >= 0 ? 'positive' : 'negative'}">$${d.pnl.toFixed(2)}</td>
+      <td class="${d.pnl/n >= 0 ? 'positive' : 'negative'}">$${(d.pnl/n).toFixed(4)}</td>
+      <td>${avgC.toFixed(1)}</td>
+    </tr>`;
+  }
+}
+
+function renderDailyTable(results) {
+  const body = document.getElementById('dailyBody');
+  body.innerHTML = '';
+  const days = {};
+  for (const r of results) {
+    try {
+      const d = new Date(r.opened_at.replace(/(\.\d{6})\d*/, '$1')).toISOString().slice(0, 10);
+      if (!days[d]) days[d] = { w: 0, l: 0, pnl: 0, cts: 0 };
+      if (r._pnl >= 0) days[d].w++; else days[d].l++;
+      days[d].pnl += r._pnl * (r._contracts || 1);
+      days[d].cts += (r._contracts || 1);
+    } catch(e) {}
+  }
+  const sorted = Object.entries(days).sort((a,b) => b[0].localeCompare(a[0])); // newest first
+  for (const [d, v] of sorted) {
+    const n = v.w + v.l;
+    const wr = v.w / n * 100;
+    const avgC = v.cts / n;
+    const ppt = v.pnl / n;
+    body.innerHTML += `<tr style="cursor:pointer" onclick="selectDay('${d}')">
+      <td><strong>${d}</strong></td><td>${n}</td>
+      <td class="${wr >= 55 ? 'positive' : wr < 45 ? 'negative' : ''}">${wr.toFixed(0)}%</td>
+      <td class="${v.pnl >= 0 ? 'positive' : 'negative'}">$${v.pnl.toFixed(2)}</td>
+      <td class="${ppt >= 0 ? 'positive' : 'negative'}">$${ppt.toFixed(4)}</td>
+      <td class="positive">${v.w}</td>
+      <td class="negative">${v.l}</td>
+      <td>${avgC.toFixed(1)}</td>
+    </tr>`;
+  }
+}
+
+function selectDay(dayStr) {
+  timeWindow = 'day:' + dayStr;
+  document.querySelectorAll('.time-chip').forEach(c => c.classList.remove('active'));
+  document.querySelectorAll('.day-chip').forEach(c => c.classList.toggle('active', c.dataset.day === dayStr));
+  document.getElementById('customDateRange').style.display = 'none';
+  updateTimeInfo();
+  recalc();
+}
+
+function renderMarketTypeTable(results) {
+  const body = document.getElementById('marketTypeBody');
+  body.innerHTML = '';
+  const types = { '15min': { w:0, l:0, pnl:0, cts:0 }, Hourly: { w:0, l:0, pnl:0, cts:0 }, Daily: { w:0, l:0, pnl:0, cts:0 }, Weekly: { w:0, l:0, pnl:0, cts:0 }, Unknown: { w:0, l:0, pnl:0, cts:0 } };
+  for (const r of results) {
+    const mt = classifyMarketType(r.ticker);
+    const key = mt === 'fifteenmin' ? '15min' : mt === 'hourly' ? 'Hourly' : mt === 'daily' ? 'Daily' : mt === 'weekly' ? 'Weekly' : 'Unknown';
+    if (r._pnl >= 0) types[key].w++; else types[key].l++;
+    types[key].pnl += r._pnl * (r._contracts || 1);
+    types[key].cts += (r._contracts || 1);
+  }
+  for (const [t, d] of Object.entries(types)) {
+    const n = d.w + d.l;
+    if (n === 0) continue;
+    const avgC = d.cts / n;
+    body.innerHTML += `<tr>
+      <td>${t}</td><td>${n}</td>
+      <td class="${d.w/n >= 0.55 ? 'positive' : d.w/n < 0.45 ? 'negative' : ''}">${(d.w/n*100).toFixed(0)}%</td>
+      <td class="${d.pnl >= 0 ? 'positive' : 'negative'}">$${d.pnl.toFixed(2)}</td>
+      <td class="${d.pnl/n >= 0 ? 'positive' : 'negative'}">$${(d.pnl/n).toFixed(4)}</td>
+      <td>${avgC.toFixed(1)}</td>
+    </tr>`;
+  }
+}
+
+function renderSideTable(results) {
+  const body = document.getElementById('sideBody');
+  body.innerHTML = '';
+  for (const side of ['YES', 'NO']) {
+    const s = results.filter(r => r.side === side);
+    if (!s.length) continue;
+    const w = s.filter(r => r._pnl >= 0).length;
+    const pnl = s.reduce((a, r) => a + r._pnl, 0);
+    const avgE = s.reduce((a, r) => a + r.entry_price, 0) / s.length;
+    body.innerHTML += `<tr>
+      <td>${side}</td><td>${s.length}</td>
+      <td class="${w/s.length >= 0.55 ? 'positive' : w/s.length < 0.45 ? 'negative' : ''}">${(w/s.length*100).toFixed(0)}%</td>
+      <td class="${pnl >= 0 ? 'positive' : 'negative'}">$${pnl.toFixed(2)}</td>
+      <td class="${pnl/s.length >= 0 ? 'positive' : 'negative'}">$${(pnl/s.length).toFixed(4)}</td>
+      <td>${(avgE*100).toFixed(0)}¢</td>
+    </tr>`;
+  }
+}
+
+function renderHourTable(results) {
+  const body = document.getElementById('hourBody');
+  body.innerHTML = '';
+  const hours = {};
+  for (const r of results) {
+    try {
+      const h = new Date(r.opened_at.replace(/(\.\d{6})\d*/, '$1')).getUTCHours();
+      if (!hours[h]) hours[h] = { w: 0, l: 0, pnl: 0 };
+      if (r._pnl >= 0) hours[h].w++; else hours[h].l++;
+      hours[h].pnl += r._pnl;
+    } catch(e) {}
+  }
+  for (const h of Object.keys(hours).map(Number).sort((a,b) => a-b)) {
+    const d = hours[h];
+    const n = d.w + d.l;
+    const wr = d.w / n * 100;
+    body.innerHTML += `<tr>
+      <td>${String(h).padStart(2,'0')}:00</td><td>${n}</td>
+      <td class="${wr >= 55 ? 'positive' : wr < 45 ? 'negative' : ''}">${wr.toFixed(0)}%</td>
+      <td class="${d.pnl >= 0 ? 'positive' : 'negative'}">$${d.pnl.toFixed(2)}</td>
+      <td class="${d.pnl/n >= 0 ? 'positive' : 'negative'}">$${(d.pnl/n).toFixed(4)}</td>
+    </tr>`;
+  }
+}
+
+function renderTickerTable(results) {
+  const body = document.getElementById('tickerBody');
+  body.innerHTML = '';
+  const tickers = {};
+  for (const r of results) {
+    const t = r.event_ticker || r.ticker;
+    if (!tickers[t]) tickers[t] = { w: 0, l: 0, pnl: 0 };
+    if (r._pnl >= 0) tickers[t].w++; else tickers[t].l++;
+    tickers[t].pnl += r._pnl;
+  }
+  const sorted = Object.entries(tickers).sort((a,b) => b[1].pnl - a[1].pnl);
+  for (const [t, d] of sorted) {
+    const n = d.w + d.l;
+    body.innerHTML += `<tr>
+      <td>${t}</td><td>${n}</td><td>${d.w}</td><td>${d.l}</td>
+      <td class="${d.w/n >= 0.55 ? 'positive' : d.w/n < 0.45 ? 'negative' : ''}">${(d.w/n*100).toFixed(0)}%</td>
+      <td class="${d.pnl >= 0 ? 'positive' : 'negative'}">$${d.pnl.toFixed(2)}</td>
+      <td class="${d.pnl/n >= 0 ? 'positive' : 'negative'}">$${(d.pnl/n).toFixed(4)}</td>
+    </tr>`;
+  }
+}
+
+function renderLoserTable(results) {
+  const losers = results.filter(r => r._pnl < 0).sort((a, b) => a._pnl - b._pnl);
+  document.getElementById('loserCount').textContent = `(${losers.length} losers)`;
+  const body = document.getElementById('loserBody');
+  body.innerHTML = '';
+  for (const r of losers.slice(0, 100)) {
+    body.innerHTML += `<tr>
+      <td>${r.ticker}</td><td>${r.side}</td>
+      <td>${(r.entry_price*100).toFixed(0)}¢</td>
+      <td class="negative">$${r._pnl.toFixed(4)}</td>
+      <td>${(Math.abs(r.entry_edge||0)*100).toFixed(1)}%</td>
+      <td>${(r.entry_z_score||0).toFixed(2)}</td>
+      <td>${(r.entry_r_score||0).toFixed(3)}</td>
+      <td>${(r.entry_kelly||0).toFixed(3)}</td>
+      <td>${r.entry_volume_24h||0}</td>
+      <td class="${r.settlement_result ? 'positive' : 'negative'}">${r.settlement_result ? 'W' : 'L'}</td>
+    </tr>`;
+  }
+}
+
+function renderAllTable(results) {
+  const sorted = [...results].sort((a, b) => b._pnl - a._pnl);
+  const body = document.getElementById('allBody');
+  body.innerHTML = '';
+  for (const r of sorted.slice(0, 200)) {
+    body.innerHTML += `<tr>
+      <td>${r.ticker}</td><td>${r.side}</td>
+      <td>${(r.entry_price*100).toFixed(0)}¢</td>
+      <td class="${r._pnl >= 0 ? 'positive' : 'negative'}">$${r._pnl.toFixed(4)}</td>
+      <td>${r._contracts || '-'}c</td>
+      <td>${(Math.abs(r.entry_edge||0)*100).toFixed(1)}%</td>
+      <td>${(r.entry_z_score||0).toFixed(2)}</td>
+      <td>${(r.entry_r_score||0).toFixed(3)}</td>
+      <td>${(r.entry_kelly||0).toFixed(3)}</td>
+      <td>${(r.entry_score||0).toFixed(2)}</td>
+      <td>${r.entry_volume_24h||0}</td>
+      <td>${((r.entry_confidence||0)*100).toFixed(0)}%</td>
+      <td class="${r.settlement_result ? 'positive' : 'negative'}">${r.settlement_result ? 'W' : 'L'}</td>
+    </tr>`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// PRESETS
+// ═══════════════════════════════════════════════════════════════════
+const presets = {
+  base: { exit:'time_120m', side:'both', priceMin:10, priceMax:90, edgeMin:5, edgeMax:100, dvolMax:100, volMin:0, zMin:0, rMin:0, kellyMin:0, scoreMin:0, confMin:0, distMin:0, distMax:1000, sl30:false, tp50:false, esl:false, eslLevel:'ESL_35', noMomPen:false, noAssetPen:false, categories:['Crypto','Finance','Weather'], marketTypes:['fifteenmin','hourly','daily','weekly'], minExpiry:30 },
+  no_only: { exit:'time_120m', side:'NO', priceMin:10, priceMax:90, edgeMin:5, edgeMax:100, dvolMax:100, volMin:100, zMin:0, rMin:0, kellyMin:0, scoreMin:0, confMin:0, distMin:0, distMax:1000, sl30:false, tp50:false, esl:false, eslLevel:'ESL_35', noMomPen:false, noAssetPen:false, categories:['Crypto','Finance','Weather'], marketTypes:['fifteenmin','hourly','daily','weekly'], minExpiry:30 },
+  high_wr: { exit:'time_120m', side:'both', priceMin:51, priceMax:100, edgeMin:5, edgeMax:100, dvolMax:100, volMin:50, zMin:0, rMin:0, kellyMin:0, scoreMin:0, confMin:0, distMin:0, distMax:1000, sl30:true, tp50:false, esl:false, eslLevel:'ESL_35', noMomPen:false, noAssetPen:false, categories:['Crypto','Finance','Weather'], marketTypes:['fifteenmin','hourly','daily','weekly'], minExpiry:30 },
+  high_ppt: { exit:'time_120m', side:'both', priceMin:0, priceMax:100, edgeMin:20, edgeMax:100, dvolMax:100, volMin:200, zMin:0, rMin:0, kellyMin:0, scoreMin:0, confMin:0, distMin:0, distMax:1000, sl30:false, tp50:false, esl:false, eslLevel:'ESL_35', noMomPen:false, noAssetPen:false, categories:['Crypto','Finance','Weather'], marketTypes:['fifteenmin','hourly','daily','weekly'], minExpiry:30 },
+  balanced: { exit:'time_120m', side:'NO', priceMin:10, priceMax:90, edgeMin:15, edgeMax:100, dvolMax:100, volMin:0, zMin:0, rMin:0, kellyMin:0, scoreMin:0, confMin:0, distMin:0, distMax:1000, sl30:false, tp50:false, esl:false, eslLevel:'ESL_35', noMomPen:false, noAssetPen:false, categories:['Crypto','Finance','Weather'], marketTypes:['fifteenmin','hourly','daily','weekly'], minExpiry:30 },
+  everything: { exit:'settlement', side:'both', priceMin:0, priceMax:100, edgeMin:0, edgeMax:100, dvolMax:100, volMin:0, zMin:0, rMin:0, kellyMin:0, scoreMin:0, confMin:0, distMin:0, distMax:1000, sl30:false, tp50:false, esl:false, eslLevel:'ESL_35', noMomPen:false, noAssetPen:false, categories:['Crypto','Finance','Weather'], marketTypes:['fifteenmin','hourly','daily','weekly'], minExpiry:0 },
+  live_config: { exit:'settlement', side:'both', priceMin:50, priceMax:97, edgeMin:0, edgeMax:100, dvolMax:100, volMin:0, zMin:0, rMin:0, kellyMin:0, scoreMin:0, confMin:0, distMin:50, distMax:1000, sl30:false, tp50:false, esl:false, eslLevel:'ESL_35', noMomPen:false, noAssetPen:false, categories:['Crypto','Finance'], marketTypes:['hourly','daily','weekly'], minExpiry:30 },
+};
+
+function applyPreset(name) {
+  const p = presets[name] || getSavedPresets()[name];
+  if (!p) return;
+  document.getElementById('exitSelect').value = p.exit;
+  document.getElementById('sideFilter').value = p.side;
+  document.getElementById('priceMin').value = p.priceMin;
+  document.getElementById('priceMax').value = p.priceMax;
+  document.getElementById('edgeMin').value = p.edgeMin;
+  document.getElementById('edgeMax').value = p.edgeMax !== undefined ? p.edgeMax : 100;
+  document.getElementById('dvolMax').value = p.dvolMax !== undefined ? p.dvolMax : 100;
+  document.getElementById('volMin').value = p.volMin;
+  document.getElementById('zMin').value = p.zMin * 10;
+  document.getElementById('rMin').value = p.rMin * 100;
+  document.getElementById('kellyMin').value = p.kellyMin * 100;
+  document.getElementById('scoreMin').value = p.scoreMin * 10;
+  document.getElementById('confMin').value = p.confMin * 100;
+  document.getElementById('distMin').value = p.distMin || 0;
+  document.getElementById('distMax').value = p.distMax;
+  document.getElementById('exitSL30').checked = p.sl30;
+  document.getElementById('exitTP50').checked = p.tp50;
+  document.getElementById('exitESL').checked = !!p.esl;
+  if (p.eslLevel) document.getElementById('eslLevel').value = p.eslLevel;
+  document.getElementById('noMomPen').checked = p.noMomPen;
+  document.getElementById('noAssetPen').checked = p.noAssetPen;
+  // Category checkboxes
+  const allCats = ['Crypto','Finance','Weather','Commodities','Forex'];
+  const selectedCats = p.categories || (p.category && p.category !== 'all' ? [p.category] : allCats);
+  document.getElementById('catCrypto').checked = selectedCats.includes('Crypto');
+  document.getElementById('catFinance').checked = selectedCats.includes('Finance');
+  document.getElementById('catWeather').checked = selectedCats.includes('Weather');
+  document.getElementById('catCommodities').checked = selectedCats.includes('Commodities');
+  document.getElementById('catForex').checked = selectedCats.includes('Forex');
+  // Market type checkboxes
+  const allMT = ['fifteenmin','hourly','daily','weekly'];
+  const selMT = p.marketTypes || (p.marketType === 'all' ? allMT : p.marketType === 'hourly' ? ['fifteenmin','hourly'] : p.marketType === 'daily' ? ['daily','weekly'] : allMT);
+  document.getElementById('mt15min').checked = selMT.includes('fifteenmin');
+  document.getElementById('mtHourly').checked = selMT.includes('hourly');
+  document.getElementById('mtDaily').checked = selMT.includes('daily');
+  document.getElementById('mtWeekly').checked = selMT.includes('weekly');
+  // Min expiry
+  document.getElementById('minExpiry').value = p.minExpiry != null ? p.minExpiry : 30;
+  updateLabels();
+  recalc();
+  // Update chip states
+  document.querySelectorAll('.chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.preset === name);
+  });
+}
+
+function resetFilters() { applyPreset('base'); }
+
+// ═══════════════════════════════════════════════════════════════════
+// SAVED (CUSTOM) PRESETS — localStorage
+// ═══════════════════════════════════════════════════════════════════
+function getSavedPresets() {
+  try { return JSON.parse(localStorage.getItem('kalshi_presets') || '{}'); }
+  catch { return {}; }
+}
+
+function setSavedPresets(obj) {
+  localStorage.setItem('kalshi_presets', JSON.stringify(obj));
+}
+
+function getCurrentPresetValues() {
+  return {
+    exit: document.getElementById('exitSelect').value,
+    side: document.getElementById('sideFilter').value,
+    priceMin: +document.getElementById('priceMin').value,
+    priceMax: +document.getElementById('priceMax').value,
+    edgeMin: +document.getElementById('edgeMin').value,
+    edgeMax: +document.getElementById('edgeMax').value,
+    dvolMax: +document.getElementById('dvolMax').value,
+    volMin: +document.getElementById('volMin').value,
+    zMin: +document.getElementById('zMin').value / 10,
+    rMin: +document.getElementById('rMin').value / 100,
+    kellyMin: +document.getElementById('kellyMin').value / 100,
+    scoreMin: +document.getElementById('scoreMin').value / 10,
+    confMin: +document.getElementById('confMin').value / 100,
+    distMin: +document.getElementById('distMin').value,
+    distMax: +document.getElementById('distMax').value,
+    sl30: document.getElementById('exitSL30').checked,
+    tp50: document.getElementById('exitTP50').checked,
+    esl: document.getElementById('exitESL').checked,
+    eslLevel: document.getElementById('eslLevel').value,
+    noMomPen: document.getElementById('noMomPen').checked,
+    noAssetPen: document.getElementById('noAssetPen').checked,
+    categories: getSelectedCategories(),
+    marketTypes: getSelectedMarketTypes(),
+    minExpiry: +document.getElementById('minExpiry').value,
+  };
+}
+
+function saveCurrentPreset() {
+  const nameInput = document.getElementById('presetNameInput');
+  let name = nameInput.value.trim();
+  if (!name) { nameInput.focus(); nameInput.style.borderColor = 'var(--red)'; setTimeout(() => nameInput.style.borderColor = '', 1500); return; }
+  // Sanitize: create a key from the name
+  const key = 'saved_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const saved = getSavedPresets();
+  saved[key] = { ...getCurrentPresetValues(), displayName: name };
+  setSavedPresets(saved);
+  nameInput.value = '';
+  renderSavedPresetChips();
+}
+
+function deleteSavedPreset(key, e) {
+  e.stopPropagation();
+  const saved = getSavedPresets();
+  delete saved[key];
+  setSavedPresets(saved);
+  renderSavedPresetChips();
+}
+
+function renderSavedPresetChips() {
+  // Remove existing saved chips
+  document.querySelectorAll('.chip.saved').forEach(c => c.remove());
+  const container = document.getElementById('presetChips');
+  const saved = getSavedPresets();
+  for (const [key, val] of Object.entries(saved)) {
+    const chip = document.createElement('div');
+    chip.className = 'chip saved';
+    chip.dataset.preset = key;
+    chip.innerHTML = `${val.displayName || key} <span class="delete-preset" title="Delete preset">&times;</span>`;
+    chip.addEventListener('click', (e) => {
+      if (e.target.classList.contains('delete-preset')) return;
+      applyPreset(key);
+    });
+    chip.querySelector('.delete-preset').addEventListener('click', (e) => deleteSavedPreset(key, e));
+    // Insert saved chips at the beginning
+    container.insertBefore(chip, container.firstChild);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SLIDER LABEL UPDATES
+// ═══════════════════════════════════════════════════════════════════
+function updateLabels() {
+  document.getElementById('priceMinVal').textContent = document.getElementById('priceMin').value + '¢';
+  document.getElementById('priceMaxVal').textContent = document.getElementById('priceMax').value + '¢';
+  document.getElementById('edgeMinVal').textContent = document.getElementById('edgeMin').value + '%';
+  const edgeMaxRaw = +document.getElementById('edgeMax').value;
+  document.getElementById('edgeMaxVal').textContent = edgeMaxRaw >= 100 ? 'OFF' : edgeMaxRaw + '%';
+  const dvolMaxRaw = +document.getElementById('dvolMax').value;
+  document.getElementById('dvolMaxVal').textContent = dvolMaxRaw >= 100 ? 'OFF' : dvolMaxRaw + '%';
+  const volVal = +document.getElementById('volMin').value;
+  document.getElementById('volMinVal').textContent = volVal >= 1000 ? (volVal/1000).toFixed(1) + 'k' : volVal;
+  document.getElementById('zMinVal').textContent = (+document.getElementById('zMin').value / 10).toFixed(1);
+  document.getElementById('rMinVal').textContent = (+document.getElementById('rMin').value / 100).toFixed(2);
+  document.getElementById('kellyMinVal').textContent = (+document.getElementById('kellyMin').value / 100).toFixed(2);
+  document.getElementById('scoreMinVal').textContent = (+document.getElementById('scoreMin').value / 10).toFixed(1);
+  document.getElementById('confMinVal').textContent = (+document.getElementById('confMin').value / 100).toFixed(2);
+  const distMinRaw = +document.getElementById('distMin').value;
+  document.getElementById('distMinVal').textContent = distMinRaw === 0 ? '0.00%' : (distMinRaw / 100).toFixed(2) + '%';
+  const distMaxRaw = +document.getElementById('distMax').value;
+  document.getElementById('distMaxVal').textContent = distMaxRaw >= 1000 ? 'OFF' : (distMaxRaw / 100).toFixed(2) + '%';
+  const budgetVal = +document.getElementById('budget').value;
+  document.getElementById('budgetVal').textContent = budgetVal >= 1000 ? '$' + (budgetVal/1000).toFixed(1) + 'k' : '$' + budgetVal;
+  document.getElementById('contractMinVal').textContent = document.getElementById('contractMin').value;
+  document.getElementById('contractMaxVal').textContent = document.getElementById('contractMax').value;
+  // Min expiry label
+  const expVal = +document.getElementById('minExpiry').value;
+  if (expVal >= 60) {
+    const h = Math.floor(expVal / 60);
+    const m = expVal % 60;
+    document.getElementById('minExpiryVal').textContent = m > 0 ? `${h}h${m}m` : `${h}h`;
+  } else {
+    document.getElementById('minExpiryVal').textContent = `${expVal}m`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// COLLAPSIBLE SECTIONS
+// ═══════════════════════════════════════════════════════════════════
+function toggleCollapse(el) {
+  el.classList.toggle('collapsed');
+  const next = el.nextElementSibling;
+  if (next) next.style.display = el.classList.contains('collapsed') ? 'none' : '';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EVENT LISTENERS
+// ═══════════════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  // Bind all controls
+  const controls = [
+    'exitSelect', 'sideFilter', 'priceMin', 'priceMax', 'edgeMin', 'edgeMax', 'dvolMax', 'volMin',
+    'zMin', 'rMin', 'kellyMin', 'scoreMin', 'confMin', 'distMin', 'distMax',
+    'exitSL30', 'exitTP50', 'exitESL', 'eslLevel', 'noMomPen', 'noAssetPen',
+    'budget', 'contractMin', 'contractMax', 'sizingMethod', 'activeHours',
+    'catCrypto', 'catFinance', 'catWeather', 'catCommodities', 'catForex',
+    'mt15min', 'mtHourly', 'mtDaily', 'mtWeekly', 'minExpiry'
+  ];
+  for (const id of controls) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', () => { updateLabels(); recalc(); });
+      el.addEventListener('change', () => { updateLabels(); recalc(); });
+    }
+  }
+
+  // Preset chips
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => applyPreset(chip.dataset.preset));
+  });
+
+  // Time window chips
+  document.querySelectorAll('.time-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const w = chip.dataset.window;
+      timeWindow = w;
+      // Update active states
+      document.querySelectorAll('.time-chip').forEach(c => c.classList.toggle('active', c.dataset.window === w));
+      document.querySelectorAll('.day-chip').forEach(c => c.classList.remove('active'));
+      // Show/hide custom date inputs
+      document.getElementById('customDateRange').style.display = w === 'custom' ? '' : 'none';
+      // If "All Time" selected but only partial data loaded, fetch all
+      if (w === 'all' && loadedDays !== 0) {
+        loadData(0);
+        return;
+      }
+      updateTimeInfo();
+      recalc();
+    });
+  });
+
+  // Custom date range inputs
+  document.getElementById('timeFrom').addEventListener('change', (e) => {
+    timeFrom = e.target.value ? new Date(e.target.value + ':00Z') : null;
+    if (timeWindow === 'custom') { updateTimeInfo(); recalc(); }
+  });
+  document.getElementById('timeTo').addEventListener('change', (e) => {
+    timeTo = e.target.value ? new Date(e.target.value + ':00Z') : null;
+    if (timeWindow === 'custom') { updateTimeInfo(); recalc(); }
+  });
+
+  updateLabels();
+  renderSavedPresetChips();
+  loadData();
+
+  // ── Editable value labels: click to type exact number ──
+  // Uses event delegation on sidebar so re-created spans keep working
+  document.querySelector('.sidebar').addEventListener('click', function(e) {
+    const valSpan = e.target.closest('.val');
+    if (!valSpan || valSpan.tagName !== 'SPAN') return;
+
+    const sliderId = valSpan.id.replace('Val', '');
+    const slider = document.getElementById(sliderId);
+    if (!slider || slider.tagName !== 'INPUT' || slider.type !== 'range') return;
+
+    // Display → slider raw value conversion factors
+    const conversions = {
+      priceMin: { divisor: 1 },
+      priceMax: { divisor: 1 },
+      edgeMin: { divisor: 1 },
+      edgeMax: { divisor: 1 },
+      dvolMax: { divisor: 1 },
+      volMin: { divisor: 1 },
+      zMin: { divisor: 0.1 },    // display 1.5 → slider 15
+      rMin: { divisor: 0.01 },   // display 0.12 → slider 12
+      kellyMin: { divisor: 0.01 },
+      scoreMin: { divisor: 0.1 },
+      confMin: { divisor: 0.01 },
+      distMin: { divisor: 0.01 },
+      distMax: { divisor: 0.01 },
+      budget: { divisor: 1 },
+      contractMin: { divisor: 1 },
+      contractMax: { divisor: 1 },
+      minExpiry: { divisor: 1 },
+    };
+    const conv = conversions[sliderId];
+    if (!conv) return;
+
+    // Get current display value (strip symbols)
+    let currentText = valSpan.textContent.replace(/[¢%$khm]/g, '').trim();
+    if (valSpan.textContent.includes('k')) currentText = String(parseFloat(currentText) * 1000);
+    // For minExpiry, convert displayed "Xh" or "XhYm" back to minutes
+    if (sliderId === 'minExpiry') {
+      const hm = valSpan.textContent.match(/(\d+)h(\d+)?m?/);
+      if (hm) currentText = String(parseInt(hm[1]) * 60 + (parseInt(hm[2]) || 0));
+      else currentText = valSpan.textContent.replace(/[^0-9.]/g, '');
+    }
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'val-input';
+    input.value = currentText;
+    valSpan.replaceWith(input);
+    input.focus();
+    input.select();
+
+    const commit = () => {
+      let num = parseFloat(input.value);
+      if (isNaN(num)) num = parseFloat(currentText);
+      let raw = conv.divisor < 1 ? num / conv.divisor : num * conv.divisor;
+      raw = Math.max(+slider.min, Math.min(+slider.max, Math.round(raw)));
+      slider.value = raw;
+
+      const newSpan = document.createElement('span');
+      newSpan.className = 'val';
+      newSpan.id = sliderId + 'Val';
+      newSpan.title = 'Click to type a value';
+      input.replaceWith(newSpan);
+      updateLabels();
+      recalc();
+    };
+
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { input.value = currentText; input.blur(); }
+    });
+  });
+
+  // Add tooltips to all val spans
+  document.querySelectorAll('.filter-row .val').forEach(v => v.title = 'Click to type a value');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Rust build artifacts
+/target/
+Cargo.lock
+
+# Environment files with secrets
+.env
+.env.*
+!.env.example
+*.pem
+
+# Audit trail data
+/data/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Position tracker state
+positions.json

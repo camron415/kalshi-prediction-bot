@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalshi Bot Dashboard</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--border:#30363d;--text:#e6edf3;--dim:#8b949e;--green:#3fb950;--red:#f85149;--blue:#58a6ff;--yellow:#d29922;--purple:#bc8cff;--orange:#f0883e;--cyan:#39d353}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'SF Mono','Cascadia Code','Fira Code',monospace;font-size:13px;min-height:100vh}
+a{color:var(--blue);text-decoration:none}
+
+/* ── Header ── */
+.header{background:var(--card);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:100}
+.header h1{font-size:16px;font-weight:600;color:var(--text)}
+.header .tag{background:var(--blue);color:#000;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.header .status{margin-left:auto;font-size:12px;color:var(--dim)}
+.header .status.connected{color:var(--green)}
+.header .status.disconnected{color:var(--red)}
+
+/* ── Tabs ── */
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--border);padding:0 16px;gap:0;position:sticky;top:43px;z-index:99}
+.tab{padding:10px 20px;cursor:pointer;color:var(--dim);border-bottom:2px solid transparent;font-size:13px;font-weight:500;transition:all .15s}
+.tab:hover{color:var(--text);background:rgba(255,255,255,.03)}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+.tab .badge{background:var(--border);color:var(--dim);padding:1px 6px;border-radius:8px;font-size:11px;margin-left:6px}
+.tab.active .badge{background:var(--blue);color:#000}
+
+/* ── Content ── */
+.content{padding:16px 20px;max-width:1600px;margin:0 auto}
+.panel{display:none}
+.panel.active{display:block}
+
+/* ── Stats row ── */
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+.stat-card .label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.stat-card .value{font-size:20px;font-weight:600}
+.stat-card .value.green{color:var(--green)}
+.stat-card .value.red{color:var(--red)}
+.stat-card .sub{font-size:11px;color:var(--dim);margin-top:2px}
+
+/* ── Emergency Button ── */
+.emergency-btn{background:#b91c1c;color:#fff;border:2px solid #dc2626;padding:6px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.5px;transition:all .15s;text-transform:uppercase}
+.emergency-btn:hover{background:#dc2626;border-color:#ef4444;box-shadow:0 0 12px rgba(220,38,38,.4)}
+.emergency-btn:active{transform:scale(.96)}
+.emergency-btn.paused{background:#854d0e;border-color:#ca8a04;animation:pulse-warn 2s infinite}
+.resume-btn{background:#166534;color:#fff;border:2px solid #22c55e;padding:6px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.5px;transition:all .15s;display:none}
+.resume-btn:hover{background:#15803d;border-color:#4ade80;box-shadow:0 0 12px rgba(34,197,94,.4)}
+.resume-btn.visible{display:inline-block}
+@keyframes pulse-warn{0%,100%{opacity:1}50%{opacity:.6}}
+.pause-status{color:var(--yellow);font-size:12px;font-weight:600;display:none;margin-left:8px}
+.pause-status.visible{display:inline}
+
+/* ── Tables ── */
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:16px}
+th{background:rgba(255,255,255,.03);text-align:left;padding:8px 12px;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+td{padding:7px 12px;border-bottom:1px solid var(--border);font-size:12px;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(255,255,255,.02)}
+.pnl-pos{color:var(--green)}
+.pnl-neg{color:var(--red)}
+.pnl-zero{color:var(--dim)}
+.badge-live{background:var(--green);color:#000;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600}
+.badge-shadow{background:var(--purple);color:#000;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600}
+.badge-blocked{background:var(--orange);color:#000;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600}
+.badge-cat{background:var(--border);color:var(--dim);padding:1px 6px;border-radius:4px;font-size:10px}
+.badge-win{background:var(--green);color:#000;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600}
+.badge-loss{background:var(--red);color:#fff;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600}
+
+/* ── Section titles ── */
+.section-title{font-size:14px;font-weight:600;margin:20px 0 10px;color:var(--text);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.section-title:hover{color:var(--blue)}
+.section-title .count{color:var(--dim);font-weight:400;font-size:12px}
+.section-title .chevron{transition:transform .2s ease;font-size:10px;color:var(--dim);margin-right:2px}
+.section-title:hover .chevron{color:var(--blue)}
+.section-title.collapsed .chevron{transform:rotate(-90deg)}
+
+/* ── Collapsible sections ── */
+.collapsible.collapsed{display:none}
+
+/* ── Exit strategy chart ── */
+.exit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:16px}
+.exit-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center}
+.exit-card .name{font-size:12px;color:var(--text)}
+.exit-card .pnl{font-size:14px;font-weight:600}
+
+/* ── Category pills ── */
+.cat-pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.cat-pill{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:4px 12px;font-size:11px;cursor:pointer;transition:all .15s}
+.cat-pill:hover,.cat-pill.active{border-color:var(--blue);color:var(--blue)}
+
+/* ── Filter bar ── */
+.filter-bar{display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap}
+.filter-bar select,.filter-bar input{background:var(--card);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:6px;font-size:12px;font-family:inherit}
+.filter-bar label{font-size:11px;color:var(--dim)}
+
+/* ── Empty state ── */
+.empty{text-align:center;color:var(--dim);padding:40px;font-size:14px}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--dim)}
+
+/* ── Sort indicators ── */
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--text)}
+th.sort-asc::after{content:' ▲';font-size:9px}
+th.sort-desc::after{content:' ▼';font-size:9px}
+
+/* ── Config panel ── */
+.config-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(min-width:900px){.config-grid{grid-template-columns:1fr 1fr 1fr}}
+.config-section{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 14px}
+.config-section h3{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--blue);margin-bottom:8px;font-weight:600}
+.config-row{display:flex;justify-content:space-between;align-items:center;padding:2px 0;font-size:12px}
+.config-row .cfg-label{color:var(--dim)}
+.config-row .cfg-val{font-weight:600;color:var(--text)}
+.cfg-on{color:var(--green) !important}
+.cfg-off{color:var(--red) !important;opacity:0.6}
+
+/* ── Terminal tab ── */
+.terminal-wrap{background:#0c0c0c;border:1px solid var(--border);border-radius:8px;padding:0;overflow:hidden;position:relative}
+.terminal-header{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:rgba(255,255,255,.03);border-bottom:1px solid var(--border)}
+.terminal-header .th-title{font-size:12px;color:var(--dim);font-weight:500}
+.terminal-header .th-actions{display:flex;gap:8px}
+.terminal-header button{background:var(--border);border:none;color:var(--dim);padding:4px 10px;border-radius:4px;font-size:11px;cursor:pointer;font-family:inherit}
+.terminal-header button:hover{color:var(--text);background:rgba(255,255,255,.08)}
+.terminal-output{height:calc(100vh - 200px);min-height:400px;overflow-y:auto;padding:10px 14px;font-family:'SF Mono','Cascadia Code','Fira Code',monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all;color:#ccc}
+.terminal-output .log-INF{color:#8ec87c}
+.terminal-output .log-WRN{color:#d29922}
+.terminal-output .log-ERR{color:#f85149;font-weight:600}
+.terminal-output .log-ts{color:#6e7681}
+.terminal-output .log-lvl{font-weight:600;margin:0 4px}
+.terminal-search{display:flex;gap:8px;align-items:center}
+.terminal-search input{background:#161b22;border:1px solid var(--border);color:var(--text);padding:4px 10px;border-radius:4px;font-size:11px;font-family:inherit;width:200px}
+.terminal-search .match-count{font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Kalshi Predictive Bot</h1>
+  <span class="tag" id="runTag">—</span>
+  <button class="emergency-btn" id="emergencyBtn" onclick="emergencyCancel()">⛔ EMERGENCY STOP</button>
+  <button class="resume-btn" id="resumeBtn" onclick="resumeTrading()">▶ RESUME</button>
+  <span class="pause-status" id="pauseStatus">⏸ PAUSED</span>
+  <span class="status disconnected" id="wsStatus">● Connecting...</span>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-panel="live">Live Trades <span class="badge" id="liveCount">0</span></div>
+  <div class="tab" data-panel="shadow">Shadow Trades <span class="badge" id="shadowCount">0</span></div>
+  <div class="tab" data-panel="history">History <span class="badge" id="historyCount">0</span></div>
+  <div class="tab" data-panel="fills">Fill Stats</div>
+  <div class="tab" data-panel="terminal">▶ Terminal</div>
+  <a href="/analysis" class="tab" style="color:var(--blue);text-decoration:none">📊 Strategy Analysis</a>
+  <a href="/execution" class="tab" style="color:var(--blue);text-decoration:none">⚡ Execution Analysis</a>
+</div>
+
+<div class="content">
+
+  <!-- ═══════════════ LIVE TRADES TAB ═══════════════ -->
+  <div class="panel active" id="panel-live">
+    <div class="stats-row" id="liveStats"></div>
+
+    <div class="section-title collapsed" data-collapse="liveConfig" onclick="toggleSection(this)"><span class="chevron">▼</span>Active Configuration</div>
+    <div id="configPanel" class="collapsible collapsed" style="margin-bottom:16px"></div>
+
+    <div class="section-title" data-collapse="liveOpen" onclick="toggleSection(this)"><span class="chevron">▼</span>Open Positions <span class="count" id="openCount"></span></div>
+    <table id="openTable" class="collapsible"><thead><tr>
+      <th class="sortable" data-key="ticker">Ticker</th><th>Side</th><th>Cat</th>
+      <th class="sortable" data-key="qty">Qty</th>
+      <th class="sortable" data-key="entry_cents">Entry</th>
+      <th>YES</th><th>NO</th>
+      <th class="sortable" data-key="pnl">P&L</th>
+      <th class="sortable" data-key="pnl_pct">P&L%</th><th>Type</th><th>Opened</th><th>Status</th>
+    </tr></thead><tbody></tbody></table>
+
+    <div class="section-title" data-collapse="liveParked" onclick="toggleSection(this)"><span class="chevron">▼</span>Parked (Riding to Settlement) <span class="count" id="parkedCount"></span></div>
+    <table id="parkedTable" class="collapsible"><thead><tr>
+      <th>Ticker</th><th>Side</th><th>Cat</th><th>Qty</th><th>Entry</th><th>YES</th><th>NO</th><th>P&L</th><th>P&L%</th><th>Type</th><th>Opened</th>
+    </tr></thead><tbody></tbody></table>
+
+    <div class="section-title" data-collapse="livePending" onclick="toggleSection(this)"><span class="chevron">▼</span>Pending Orders <span class="count" id="pendingCount"></span></div>
+    <table id="pendingTable" class="collapsible"><thead><tr>
+      <th>Ticker</th><th>Action</th><th>Side</th><th>Price</th><th>Fill</th><th>Age</th><th>Type</th><th>Placed</th><th>Status</th>
+    </tr></thead><tbody></tbody></table>
+
+    <div class="section-title" data-collapse="liveResolved" onclick="toggleSection(this)"><span class="chevron">▼</span>Resolved <span class="count" id="resolvedCount"></span></div>
+    <table id="resolvedTable" class="collapsible"><thead><tr>
+      <th class="sortable" data-key="ticker">Ticker</th><th>Cat</th><th>Qty</th>
+      <th class="sortable" data-key="pnl">P&L</th>
+      <th class="sortable" data-key="pnl_pct">P&L%</th>
+      <th>Fees</th><th>Exit</th><th>Result</th><th>Opened</th><th>Closed</th>
+    </tr></thead><tbody></tbody></table>
+  </div>
+
+  <!-- ═══════════════ SHADOW TRADES TAB ═══════════════ -->
+  <div class="panel" id="panel-shadow">
+    <div class="stats-row" id="shadowStats"></div>
+
+    <div class="section-title">Exit Strategy Performance</div>
+    <div class="exit-grid" id="exitGrid"></div>
+
+    <div class="filter-bar">
+      <label>Category:</label>
+      <select id="shadowCatFilter"><option value="">All</option></select>
+      <label>Search:</label>
+      <input type="text" id="shadowSearch" placeholder="ticker...">
+    </div>
+
+    <div class="section-title" data-collapse="shadowResolved" onclick="toggleSection(this)"><span class="chevron">▼</span>Resolved Shadow Positions <span class="count" id="shadowResolvedCount"></span> <span style="color:var(--dim);font-size:0.85em" id="shadowResolvedTotal"></span></div>
+    <table id="shadowResolvedTable" class="collapsible"><thead><tr>
+      <th class="sortable" data-key="ticker">Ticker</th>
+      <th>Side</th><th>Cat</th>
+      <th class="sortable" data-key="entry_cents">Entry</th>
+      <th class="sortable" data-key="pnl">P&L</th>
+      <th>Result</th><th>Type</th><th>Blocked By</th>
+      <th>Exit Crossings</th><th>Closed</th>
+    </tr></thead><tbody></tbody></table>
+  </div>
+
+  <!-- ═══════════════ HISTORY TAB ═══════════════ -->
+  <div class="panel" id="panel-history">
+    <div class="empty" id="historyEmpty">Loading history...</div>
+    <div id="historyContent"></div>
+  </div>
+
+  <!-- ═══════════════ FILL STATS TAB ═══════════════ -->
+  <div class="panel" id="panel-fills">
+    <div class="stats-row" id="fillStats"></div>
+  </div>
+
+  <!-- ═══════════════ TERMINAL TAB ═══════════════ -->
+  <div class="panel" id="panel-terminal">
+    <div class="terminal-wrap">
+      <div class="terminal-header">
+        <span class="th-title">▶ Bot Output <span id="termLineCount" style="color:var(--dim);margin-left:8px"></span></span>
+        <div class="th-actions">
+          <div class="terminal-search">
+            <input type="text" id="termSearch" placeholder="Filter logs...">
+            <span class="match-count" id="termMatchCount"></span>
+          </div>
+          <button onclick="termAutoScroll=!termAutoScroll;this.textContent=termAutoScroll?'Auto-scroll: ON':'Auto-scroll: OFF'">Auto-scroll: ON</button>
+          <button onclick="termClear()">Clear</button>
+        </div>
+      </div>
+      <div class="terminal-output" id="termOutput"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// Collapsible Sections
+// ═══════════════════════════════════════════════════════════════
+const collapseState = JSON.parse(localStorage.getItem('dashCollapseState') || '{}');
+
+function toggleSection(titleEl) {
+  const key = titleEl.dataset.collapse;
+  const isCollapsed = titleEl.classList.toggle('collapsed');
+  // Toggle all collapsible siblings until next section-title
+  let el = titleEl.nextElementSibling;
+  while (el && !el.classList.contains('section-title')) {
+    if (el.classList.contains('collapsible') || el.tagName === 'TABLE') {
+      el.classList.toggle('collapsed', isCollapsed);
+    }
+    el = el.nextElementSibling;
+  }
+  collapseState[key] = isCollapsed;
+  localStorage.setItem('dashCollapseState', JSON.stringify(collapseState));
+}
+
+// Restore collapse state on load
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.section-title[data-collapse]').forEach(title => {
+    const key = title.dataset.collapse;
+    if (collapseState[key]) {
+      title.classList.add('collapsed');
+      let el = title.nextElementSibling;
+      if (el && (el.classList.contains('collapsible') || el.tagName === 'TABLE')) {
+        el.classList.add('collapsed');
+      }
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════════════
+let D = null; // current dashboard data
+let sortState = {}; // tableid -> {key, dir}
+let shadowCatFilter = '';
+
+let shadowSearch = '';
+
+// ═══════════════════════════════════════════════════════════════
+// Tabs
+// ═══════════════════════════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.panel).classList.add('active');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sorting
+// ═══════════════════════════════════════════════════════════════
+document.querySelectorAll('th.sortable').forEach(th => {
+  th.addEventListener('click', () => {
+    const table = th.closest('table');
+    const id = table.id;
+    const key = th.dataset.key;
+    if (!sortState[id] || sortState[id].key !== key) {
+      sortState[id] = { key, dir: 'desc' };
+    } else {
+      sortState[id].dir = sortState[id].dir === 'desc' ? 'asc' : 'desc';
+    }
+    // Update visual
+    table.querySelectorAll('th').forEach(t => { t.classList.remove('sort-asc','sort-desc'); });
+    th.classList.add('sort-' + sortState[id].dir);
+    if (D) render(D);
+  });
+});
+
+function sortRows(rows, tableId) {
+  const s = sortState[tableId];
+  if (!s) return rows;
+  const copy = [...rows];
+  copy.sort((a, b) => {
+    let va = a[s.key] ?? 0, vb = b[s.key] ?? 0;
+    if (typeof va === 'string') { va = va.toLowerCase(); vb = (vb||'').toLowerCase(); }
+    if (va < vb) return s.dir === 'asc' ? -1 : 1;
+    if (va > vb) return s.dir === 'asc' ? 1 : -1;
+    return 0;
+  });
+  return copy;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Shadow filters
+// ═══════════════════════════════════════════════════════════════
+document.getElementById('shadowCatFilter').addEventListener('change', e => { shadowCatFilter = e.target.value; if(D) render(D); });
+document.getElementById('shadowSearch').addEventListener('input', e => { shadowSearch = e.target.value.toLowerCase(); if(D) render(D); });
+
+// ═══════════════════════════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════════════════════════
+const pnlClass = v => v > 0.001 ? 'pnl-pos' : v < -0.001 ? 'pnl-neg' : 'pnl-zero';
+const pnl$ = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+const pct = v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+const esc = s => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+
+function statCard(label, value, cls, sub) {
+  return `<div class="stat-card"><div class="label">${label}</div><div class="value ${cls||''}">${value}</div>${sub?'<div class="sub">'+sub+'</div>':''}</div>`;
+}
+
+function renderConfig(cfg) {
+  const el = document.getElementById('configPanel');
+  if (!cfg) { el.innerHTML = '<div class="empty">No config data</div>'; return; }
+  const row = (label, val) => `<div class="config-row"><span class="cfg-label">${label}</span><span class="cfg-val">${val}</span></div>`;
+  const toggle = (label, on) => `<div class="config-row"><span class="cfg-label">${label}</span><span class="cfg-val ${on?'cfg-on':'cfg-off'}">${on?'ON':'OFF'}</span></div>`;
+  const pctVal = v => (v*100).toFixed(0)+'%';
+  el.innerHTML = `<div class="config-grid">
+    <div class="config-section"><h3>General</h3>
+      ${row('Mode', `<span class="${cfg.mode==='LIVE'?'cfg-on':'cfg-val'}">${cfg.mode}</span>`)}
+      ${row('Bankroll', '$'+cfg.bankroll.toFixed(0))}
+      ${row('Contracts', cfg.fixed_contracts>0 ? cfg.fixed_contracts+' fixed' : 'Dynamic')}
+      ${row('Force Side', cfg.force_side || 'Both')}
+      ${row('Max Positions', cfg.max_positions + ' (' + (cfg.max_positions_daily||'?') + 'D / ' + (cfg.max_positions_hourly||'?') + 'H)')}
+      ${row('Cycle', cfg.cycle_secs+'s')}
+    </div>
+    <div class="config-section"><h3>Entry Filters</h3>
+      ${row('Price Range', (cfg.price_filter_low*100).toFixed(0)+'¢ – '+(cfg.price_filter_high*100).toFixed(0)+'¢')}
+      ${row('Max Entry Price', cfg.max_entry_price<1 ? (cfg.max_entry_price*100).toFixed(0)+'¢' : 'No cap')}
+      ${row('DVOL Gate', cfg.dvol_max<1 ? '< '+pctVal(cfg.dvol_max) : 'Off')}
+      ${row('Min Edge (LLM)', pctVal(cfg.min_edge))}
+      ${row('Min Edge (Stat)', pctVal(cfg.min_edge_stat))}
+      ${row('Edge Cap (Stat)', pctVal(cfg.edge_cap_stat))}
+      ${row('Edge Cap (Weather)', pctVal(cfg.edge_cap_weather))}
+      ${row('Edge Cap (LLM)', pctVal(cfg.edge_cap_llm))}
+    </div>
+    <div class="config-section"><h3>Exit Strategy</h3>
+      ${toggle('Exits Master', cfg.exits_enabled)}
+      ${toggle('Stop Loss', cfg.stop_loss_enabled)}
+      ${cfg.stop_loss_enabled ? row('  SL %', pctVal(cfg.stop_loss_pct)) : ''}
+      ${toggle('Take Profit', cfg.take_profit_enabled)}
+      ${cfg.take_profit_enabled ? row('  TP %', pctVal(cfg.take_profit_pct)) : ''}
+      ${toggle('Trailing Stop', cfg.trailing_enabled)}
+      ${cfg.trailing_enabled ? row('  Activate / Drop', pctVal(cfg.trailing_activate_pct)+' / '+pctVal(cfg.trailing_drop_pct)) : ''}
+      ${toggle('Edge Evaporation', cfg.edge_evaporation_enabled)}
+      ${row('Emergency SL', pctVal(cfg.emergency_sl_pct))}
+      ${row('Settlement Hold', cfg.settlement_hold_hours+'h')}
+      ${toggle('IOC Exits', cfg.ioc_exits)}
+      ${row('Park', '≥'+(cfg.park_min_price*100).toFixed(0)+'¢, ≤'+cfg.park_max_hours+'h')}
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Render
+// ═══════════════════════════════════════════════════════════════
+function render(d) {
+  D = d;
+  // Header
+  document.getElementById('runTag').textContent = d.run_tag || '—';
+  document.getElementById('liveCount').textContent = (d.open||[]).length + (d.parked||[]).length;
+  document.getElementById('shadowCount').textContent = (d.shadow_resolved||[]).length;
+  document.getElementById('historyCount').textContent = (d.resolved||[]).length;
+
+  renderLive(d);
+  renderShadow(d);
+  renderFills(d);
+}
+
+// ── Live tab ──
+function renderLive(d) {
+  const s = d.summary || {};
+  document.getElementById('liveStats').innerHTML = [
+    statCard('Portfolio', s.portfolio_value ? ('$' + (s.portfolio_value).toFixed(2)) : '—', s.portfolio_value > 0 ? 'pos' : ''),
+    statCard('All-Time P&L', '$' + pnl$(s.all_pnl||0), pnlClass(s.all_pnl)),
+    statCard('Daily P&L', '$' + pnl$(s.daily_pnl||0), pnlClass(s.daily_pnl)),
+    statCard('Win Rate', Math.round((s.all_win_rate)||0)+'%', '', `${s.all_wins||0}W / ${s.all_losses||0}L`),
+    statCard('Open', s.open_count||0, '', `$${(s.open_cost||0).toFixed(2)} exposure`),
+    (() => {
+      const allPos = [...(d.open||[]), ...(d.parked||[])];
+      const hCount = allPos.filter(p => p.market_type === 'hourly').length;
+      const dCount = allPos.filter(p => p.market_type !== 'hourly').length;
+      const cfg = d.bot_config || {};
+      const hMax = cfg.max_positions_hourly || 10;
+      const dMax = cfg.max_positions_daily || 12;
+      const hColor = hCount >= hMax ? 'var(--red)' : hCount >= hMax * 0.8 ? 'var(--yellow, #f0ad4e)' : 'var(--green)';
+      const dColor = dCount >= dMax ? 'var(--red)' : dCount >= dMax * 0.8 ? 'var(--yellow, #f0ad4e)' : 'var(--green)';
+      return statCard('Slots', `<span style="color:${hColor}">${hCount}/${hMax}H</span> · <span style="color:${dColor}">${dCount}/${dMax}D</span>`, '', 'hourly / daily');
+    })(),
+    statCard('Unrealized', '$' + pnl$(s.unrealized_pnl||0), pnlClass(s.unrealized_pnl)),
+    statCard('Fees', '$' + (s.total_fees||0).toFixed(2)),
+  ].join('');
+
+  // Config panel
+  renderConfig(d.bot_config);
+
+  // Open
+  const openRows = sortRows(d.open||[], 'openTable');
+  const openHourly = openRows.filter(p => p.market_type === 'hourly');
+  const openDaily = openRows.filter(p => p.market_type !== 'hourly');
+  document.getElementById('openCount').textContent = `(${openRows.length})`;
+  const openRowFn = p =>
+    `<tr><td>${esc(p.ticker)}</td><td>${p.side}</td><td><span class="badge-cat">${esc(p.category)}</span></td>
+     <td>${Math.round(p.qty||0)}</td>
+     <td>${Math.round(p.entry_cents)}¢</td><td>${p.yes_cents?Math.round(p.yes_cents)+'¢':'—'}</td><td>${p.no_cents?Math.round(p.no_cents)+'¢':'—'}</td>
+     <td class="${pnlClass(p.pnl)}">${pnl$(p.pnl)}</td><td class="${pnlClass(p.pnl_pct)}">${pct(p.pnl_pct)}</td>
+     <td><span class="badge-cat">${p.market_type||'—'}</span></td><td>${p.opened_at||'—'}</td>
+     <td><span style="color:${p.status_color==='green'?'var(--green)':p.status_color==='red'?'var(--red)':'var(--dim)'}">●</span></td></tr>`;
+  const groupHdr = (label, count) => `<tr class="group-header"><td colspan="12" style="background:var(--card);color:var(--accent);font-weight:600;padding:6px 12px;border-bottom:2px solid var(--accent);font-size:11px;letter-spacing:0.5px">⏱ ${label} (${count})</td></tr>`;
+  document.querySelector('#openTable tbody').innerHTML = openRows.length ? (
+    (openHourly.length ? groupHdr('HOURLY', openHourly.length) + openHourly.map(openRowFn).join('') : '') +
+    (openDaily.length ? groupHdr('DAILY', openDaily.length) + openDaily.map(openRowFn).join('') : '')
+  ) : '<tr><td colspan="12" class="empty">No open positions</td></tr>';
+
+  // Parked
+  const parkedAll = d.parked||[];
+  const parkedHourly = parkedAll.filter(p => p.market_type === 'hourly');
+  const parkedDaily = parkedAll.filter(p => p.market_type !== 'hourly');
+  document.getElementById('parkedCount').textContent = `(${parkedAll.length})`;
+  const parkedRowFn = p =>
+    `<tr><td>${esc(p.ticker)}</td><td>${p.side}</td><td><span class="badge-cat">${esc(p.category)}</span></td>
+     <td>${Math.round(p.qty||0)}</td>
+     <td>${Math.round(p.entry_cents)}¢</td><td>${p.yes_cents?Math.round(p.yes_cents)+'¢':'—'}</td><td>${p.no_cents?Math.round(p.no_cents)+'¢':'—'}</td>
+     <td class="${pnlClass(p.pnl)}">${pnl$(p.pnl)}</td><td class="${pnlClass(p.pnl_pct)}">${pct(p.pnl_pct)}</td>
+     <td><span class="badge-cat">${p.market_type||'—'}</span></td><td>${p.opened_at||'—'}</td></tr>`;
+  const parkedGroupHdr = (label, count) => `<tr class="group-header"><td colspan="11" style="background:var(--card);color:var(--accent);font-weight:600;padding:6px 12px;border-bottom:2px solid var(--accent);font-size:11px;letter-spacing:0.5px">⏱ ${label} (${count})</td></tr>`;
+  document.querySelector('#parkedTable tbody').innerHTML = parkedAll.length ? (
+    (parkedHourly.length ? parkedGroupHdr('HOURLY', parkedHourly.length) + parkedHourly.map(parkedRowFn).join('') : '') +
+    (parkedDaily.length ? parkedGroupHdr('DAILY', parkedDaily.length) + parkedDaily.map(parkedRowFn).join('') : '')
+  ) : '<tr><td colspan="11" class="empty">No parked positions</td></tr>';
+
+  // Pending
+  document.getElementById('pendingCount').textContent = `(${(d.pending_orders||[]).length})`;
+  document.querySelector('#pendingTable tbody').innerHTML = (d.pending_orders||[]).length ? d.pending_orders.map(p =>
+    `<tr><td>${esc(p.ticker)}</td><td>${p.action}</td><td>${p.side}</td><td>${p.price_cents}¢</td>
+     <td>${p.filled_count}/${p.total_count} (${p.fill_pct.toFixed(0)}%)</td><td>${p.age_str}</td>
+     <td><span class="badge-cat">${p.market_type||'—'}</span></td><td>${p.placed_at||'—'}</td><td>${p.status}</td></tr>`
+  ).join('') : '<tr><td colspan="9" class="empty">No pending orders</td></tr>';
+
+  // Resolved
+  const resRows = sortRows(d.resolved||[], 'resolvedTable');
+  document.getElementById('resolvedCount').textContent = `(${resRows.length})`;
+  document.querySelector('#resolvedTable tbody').innerHTML = resRows.length ? resRows.map(p =>
+    `<tr><td>${esc(p.ticker)}</td><td><span class="badge-cat">${esc(p.category)}</span></td>
+     <td>${Math.round(p.qty||0)}</td>
+     <td class="${pnlClass(p.pnl)}">${pnl$(p.pnl)}</td><td class="${pnlClass(p.pnl_pct)}">${pct(p.pnl_pct)}</td>
+     <td>$${(p.fees||0).toFixed(2)}</td>
+     <td><span class="badge-cat">${p.exit_reason||'settlement'}</span></td>
+     <td>${p.is_win?'<span class="badge-win">WIN</span>':'<span class="badge-loss">LOSS</span>'}</td>
+     <td>${p.opened_at||'—'}</td><td>${p.closed_at||'—'}</td></tr>`
+  ).join('') : '<tr><td colspan="10" class="empty">No resolved trades</td></tr>';
+}
+
+// ── Shadow tab ──
+function renderShadow(d) {
+  const ss = d.shadow_summary || {};
+  const totalPnl = ss.settlement_pnl || 0;
+  const wr = ss.win_rate || 0;
+  const resolved = d.shadow_resolved || [];
+
+  // Per-category counts
+  const cats = {};
+  resolved.forEach(p => { cats[p.category] = (cats[p.category]||0) + 1; });
+
+  // Populate category filter dropdown if needed
+  const sel = document.getElementById('shadowCatFilter');
+  const existing = new Set([...sel.options].map(o=>o.value));
+  Object.keys(cats).sort().forEach(c => {
+    if (!existing.has(c)) { const o = document.createElement('option'); o.value=c; o.textContent=c; sel.appendChild(o); }
+  });
+
+  // Stats
+  document.getElementById('shadowStats').innerHTML = [
+    statCard('Total Opened', ss.total_opened||0, '', `shadow tracking all signals`),
+    statCard('Resolved', ss.total_resolved||0, '', `${ss.wins||0}W / ${ss.losses||0}L`),
+    statCard('Win Rate', (wr*100).toFixed(1)+'%', wr>=0.55?'green':wr<0.45?'red':''),
+    statCard('Settlement P&L', '$'+pnl$(totalPnl), pnlClass(totalPnl)),
+    statCard('Best Exit', esc(ss.best_exit_strategy||'—'), 'blue'),
+    statCard('Categories', Object.keys(cats).length, '', Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([c,n])=>`${c}:${n}`).join(', ')),
+  ].join('');
+
+  // Exit strategies
+  const exitPnl = ss.exit_strategy_pnl || {};
+  const exitEntries = Object.entries(exitPnl).sort((a,b) => b[1]-a[1]);
+  document.getElementById('exitGrid').innerHTML = exitEntries.length ? exitEntries.map(([name, pnl]) =>
+    `<div class="exit-card"><span class="name">${esc(name)}</span><span class="pnl ${pnlClass(pnl)}">$${pnl$(pnl)}</span></div>`
+  ).join('') : '<div class="empty">No exit crossings yet — waiting for price movement</div>';
+
+  // Filter shadow positions
+  let filteredResolved = resolved;
+  if (shadowCatFilter) {
+    filteredResolved = filteredResolved.filter(p => p.category === shadowCatFilter);
+  }
+  if (shadowSearch) {
+    filteredResolved = filteredResolved.filter(p => p.ticker.toLowerCase().includes(shadowSearch));
+  }
+
+
+  // Shadow resolved table
+  const sResRows = sortRows(filteredResolved, 'shadowResolvedTable');
+  document.getElementById('shadowResolvedCount').textContent = `(${sResRows.length} of ${resolved.length})`;
+  document.getElementById('shadowResolvedTotal').textContent = ss.total_resolved ? `— ${ss.total_resolved} total resolved` : '';
+  document.querySelector('#shadowResolvedTable tbody').innerHTML = sResRows.length ? sResRows.map(p =>
+    `<tr><td>${esc(p.ticker)}</td><td>${p.side||'—'}</td>
+     <td><span class="badge-cat">${esc(p.category)}</span></td>
+     <td>${p.entry_cents}¢</td>
+     <td class="${pnlClass(p.pnl)}">${pnl$(p.pnl)}</td>
+     <td>${p.is_win?'<span class="badge-win">WIN</span>':'<span class="badge-loss">LOSS</span>'}</td>
+     <td>${p.was_also_live?'<span class="badge-live">LIVE</span>':'<span class="badge-shadow">SHADOW</span>'}</td>
+     <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title="${esc(p.blocked_by)}">${p.blocked_by?esc(p.blocked_by.split(':')[0]):'—'}</td>
+     <td style="max-width:250px;overflow:hidden;text-overflow:ellipsis" title="${esc((p.exit_crossings||[]).join(', '))}">${(p.exit_crossings||[]).length?esc((p.exit_crossings||[]).slice(0,3).join(', '))+(p.exit_crossings.length>3?' +' +(p.exit_crossings.length-3):''):'—'}</td>
+     <td>${p.closed_at?p.closed_at.slice(5,16).replace('T',' '):''}</td></tr>`
+  ).join('') : '<tr><td colspan="10" class="empty">No resolved shadow trades yet — waiting for settlements</td></tr>';
+}
+
+// ── Fill stats tab ──
+function renderFills(d) {
+  const f = d.fill_stats || {};
+  document.getElementById('fillStats').innerHTML = [
+    statCard('Entry Fill Rate', (f.entry_fill_rate_pct||0).toFixed(1)+'%', '', `${f.entry_filled||0}/${f.entry_placed||0} orders`),
+    statCard('Contract Fill', (f.entry_contract_fill_rate_pct||0).toFixed(1)+'%', '', `${f.entry_contracts_filled||0}/${f.entry_contracts_requested||0}`),
+    statCard('Exit Fill Rate', (f.exit_fill_rate_pct||0).toFixed(1)+'%', '', `${f.exit_filled||0}/${f.exit_placed||0} orders`),
+    statCard('Avg Fill Time', f.avg_fill_time||'—'),
+    statCard('WS Fills', f.ws_fills||0, '', `REST: ${f.rest_fills||0}`),
+    statCard('IOC Fallbacks', f.ioc_fallbacks||0),
+    statCard('Reprices', f.reprices||0),
+    statCard('Cancels', f.orders_canceled||0, '', `Partial: ${f.partial_fill_cancels||0}`),
+    statCard('Maker Rejections', f.maker_rejections||0),
+    statCard('Total Fees', '$'+(f.total_fees||0).toFixed(2)),
+  ].join('');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// History (one-time fetch)
+// ═══════════════════════════════════════════════════════════════
+fetch('/api/history').then(r=>r.json()).then(h => {
+  const runs = h.runs || [];
+  if (!runs.length) { document.getElementById('historyEmpty').textContent = 'No alpha run history yet.'; return; }
+  document.getElementById('historyEmpty').style.display = 'none';
+  document.getElementById('historyContent').innerHTML = runs.slice().reverse().map(r => `
+    <div style="margin-bottom:16px">
+      <div class="section-title">${esc(r.label||r.run_tag)} <span class="count">${r.start_date} → ${r.end_date}</span></div>
+      <div class="stats-row">
+        ${statCard('Trades', r.trades, '', `${r.wins}W / ${r.losses}L`)}
+        ${statCard('Win Rate', (r.win_rate*100).toFixed(1)+'%', r.win_rate>=0.55?'green':r.win_rate<0.45?'red':'')}
+        ${statCard('P&L', '$'+pnl$(r.pnl), pnlClass(r.pnl), `Fees: $${(r.fees||0).toFixed(2)}`)}
+        ${statCard('Fill Rate', (r.fill_rate*100).toFixed(1)+'%', '', `${r.entry_orders_filled||0}/${r.entry_orders_placed||0}`)}
+      </div>
+      ${r.notes?'<div style="color:var(--dim);font-size:12px;margin-top:4px">'+esc(r.notes)+'</div>':''}
+    </div>
+  `).join('');
+}).catch(()=>{ document.getElementById('historyEmpty').textContent = 'Failed to load history.'; });
+
+// ═══════════════════════════════════════════════════════════════
+// WebSocket
+// ═══════════════════════════════════════════════════════════════
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(proto + '//' + location.host + '/ws');
+  const statusEl = document.getElementById('wsStatus');
+
+  ws.onopen = () => { statusEl.textContent = '● Connected'; statusEl.className = 'status connected'; };
+  ws.onclose = () => { statusEl.textContent = '● Disconnected'; statusEl.className = 'status disconnected'; setTimeout(connectWS, 3000); };
+  ws.onerror = () => { ws.close(); };
+  ws.onmessage = (e) => {
+    try { render(JSON.parse(e.data)); } catch(err) { console.error('Parse error:', err); }
+  };
+}
+
+// Initial REST fetch + WS
+fetch('/api/dashboard').then(r=>r.json()).then(render).catch(()=>{});
+connectWS();
+
+// ═══════════════════════════════════════════════════════════════
+// Terminal tab — poll /api/logs for incremental updates
+// ═══════════════════════════════════════════════════════════════
+let termCursor = 0;       // lines already fetched
+let termAllLines = [];     // all raw log lines
+let termAutoScroll = true;
+let termSearchText = '';
+let termPollTimer = null;
+
+function termFormatLine(raw) {
+  // raw format: "HH:MM:SS LVL message..."
+  const m = raw.match(/^(\d{2}:\d{2}:\d{2})\s+(INF|WRN|ERR|DBG)\s+(.*)$/);
+  if (!m) return `<span>${esc(raw)}</span>`;
+  const [, ts, lvl, msg] = m;
+  return `<span class="log-ts">${ts}</span><span class="log-lvl log-${lvl}">${lvl}</span>${esc(msg)}`;
+}
+
+function termRender() {
+  const el = document.getElementById('termOutput');
+  const filter = termSearchText;
+  let lines = termAllLines;
+  if (filter) {
+    lines = lines.filter(l => l.toLowerCase().includes(filter));
+  }
+  document.getElementById('termLineCount').textContent = filter
+    ? `${lines.length} / ${termAllLines.length} lines`
+    : `${termAllLines.length} lines`;
+  document.getElementById('termMatchCount').textContent = filter ? `${lines.length} matches` : '';
+
+  // Only render last 2000 visible lines for performance
+  const visible = lines.slice(-2000);
+  el.innerHTML = visible.map(termFormatLine).join('\n');
+  if (termAutoScroll) {
+    el.scrollTop = el.scrollHeight;
+  }
+}
+
+async function termPoll() {
+  try {
+    const resp = await fetch(`/api/logs?after=${termCursor}`);
+    const data = await resp.json();
+    if (data.lines && data.lines.length > 0) {
+      termAllLines.push(...data.lines);
+      // Cap client-side buffer at 5000 lines
+      if (termAllLines.length > 5000) {
+        termAllLines = termAllLines.slice(-4000);
+      }
+      termCursor = data.total;
+      termRender();
+    } else if (data.total !== undefined) {
+      termCursor = data.total;
+    }
+  } catch (e) { /* ignore fetch errors */ }
+}
+
+function termClear() {
+  termAllLines = [];
+  termRender();
+}
+
+document.getElementById('termSearch').addEventListener('input', e => {
+  termSearchText = e.target.value.toLowerCase();
+  termRender();
+});
+
+// Start/stop polling based on active tab
+function updateTermPolling() {
+  const isActive = document.getElementById('panel-terminal').classList.contains('active');
+  if (isActive && !termPollTimer) {
+    termPoll(); // immediate first fetch
+    termPollTimer = setInterval(termPoll, 2000);
+  } else if (!isActive && termPollTimer) {
+    clearInterval(termPollTimer);
+    termPollTimer = null;
+  }
+}
+
+// Hook into tab switching
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => setTimeout(updateTermPolling, 50));
+});
+
+// ── Emergency Cancel ──────────────────────────────────────
+async function emergencyCancel() {
+  if (!confirm('🚨 EMERGENCY STOP\n\nThis will:\n• Cancel ALL resting orders on Kalshi\n• Pause the bot (no new entries)\n\nExisting positions will NOT be closed.\n\nContinue?')) return;
+  const btn = document.getElementById('emergencyBtn');
+  btn.textContent = '⏳ Cancelling...';
+  btn.disabled = true;
+  try {
+    const resp = await fetch('/api/command', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({command: 'emergency_cancel', args: []})
+    });
+    const data = await resp.json();
+    if (data.success) {
+      btn.textContent = '⛔ STOPPED';
+      btn.classList.add('paused');
+      document.getElementById('resumeBtn').classList.add('visible');
+      document.getElementById('pauseStatus').classList.add('visible');
+      alert(data.message);
+    } else {
+      btn.textContent = '⛔ EMERGENCY STOP';
+      alert('Failed: ' + data.message);
+    }
+  } catch(e) {
+    btn.textContent = '⛔ EMERGENCY STOP';
+    alert('Error: ' + e.message);
+  }
+  btn.disabled = false;
+}
+
+async function resumeTrading() {
+  if (!confirm('▶ Resume trading?\n\nThe bot will start entering new positions again.')) return;
+  try {
+    const resp = await fetch('/api/command', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({command: 'resume', args: []})
+    });
+    const data = await resp.json();
+    if (data.success) {
+      document.getElementById('emergencyBtn').textContent = '⛔ EMERGENCY STOP';
+      document.getElementById('emergencyBtn').classList.remove('paused');
+      document.getElementById('resumeBtn').classList.remove('visible');
+      document.getElementById('pauseStatus').classList.remove('visible');
+    }
+    alert(data.message);
+  } catch(e) { alert('Error: ' + e.message); }
+}
+</script>
+</body>
+</html>
