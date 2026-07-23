@@ -2,6 +2,8 @@
 
 > An algorithmic trading bot for [Kalshi](https://kalshi.com) prediction markets, built entirely from scratch in Rust with a Python analytics layer. It discovers statistically significant edges in crypto and finance prediction markets, executes orders via live REST + WebSocket APIs, and runs a real-time web dashboard — all on a $75 bankroll.
 
+**For recruiters:** Portfolio systems project — Rust services, authenticated REST/WebSocket APIs, persistence, risk controls, and an honest postmortem on what worked in paper vs live. Not a frontend showcase; use VocalLearn / the career dashboard for UI work.
+
 ---
 
 ## The Project in One Paragraph
